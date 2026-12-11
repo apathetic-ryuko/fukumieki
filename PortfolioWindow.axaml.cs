@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 
 namespace Fukumieki;
@@ -16,7 +18,7 @@ public sealed partial class PortfolioWindow : Window
         new("SBER", "Сбербанк", PortfolioAssetKind.Share, 100m, new(300m, "₽"), new(300m, "₽"), new(0m, "₽"))
     ];
 
-    private readonly LocalSettingsStore _settings = new();
+    private readonly LocalSettingsStore _settings;
     private MascotWindow? _mascot;
     private bool _isTokenDialogOpen;
     private bool _hasSavedApiToken;
@@ -25,19 +27,47 @@ public sealed partial class PortfolioWindow : Window
     private BrokerProvider _provider = BrokerProviders.Default;
     private IPortfolioBroker? _broker;
     private CancellationTokenSource? _brokerRequest;
+    private CancellationTokenSource _calendarLifetime = new();
+    private ScrollViewer? _viewScroll;
+    private Grid? _viewBody;
 
-    public PortfolioWindow()
+    public PortfolioWindow() : this(new LocalSettingsStore())
     {
+    }
+
+    internal PortfolioWindow(LocalSettingsStore settings)
+    {
+        _settings = settings;
         InitializeComponent();
         var (savedAccountId, hasSavedApiToken) = ReadPreferences();
         _savedAccountId = savedAccountId;
         _hasSavedApiToken = hasSavedApiToken;
         ShowPositions(DemoPositions);
         AccountPicker.SelectionChanged += ChangeAccount;
+        AccountViews.TemplateApplied += (_, e) =>
+        {
+            _viewScroll = e.NameScope.Find<ScrollViewer>("AccountViewScroll");
+            _viewBody = e.NameScope.Find<Grid>("AccountViewBody");
+            UpdateViewSpacing(AccountViews.SelectedIndex == 1);
+        };
+        AccountViews.SelectionChanged += (_, e) =>
+        {
+            if (!ReferenceEquals(e.Source, AccountViews)) return;
+            var calendar = AccountViews.SelectedIndex == 1;
+            ApiTokenStatus.IsVisible = false;
+            PortfolioActions.IsVisible = PortfolioHeading.IsVisible = PortfolioArtwork.IsVisible = AccountCaption.IsVisible = !calendar;
+            AccountPanel.Margin = calendar ? new Thickness(4) : new Thickness(24, 16);
+            AccountPicker.IsDropDownOpen = false;
+            CalendarView.SetActive(calendar);
+            UpdateViewSpacing(calendar);
+            if (_viewScroll is not null) _viewScroll.Offset = default;
+        };
         Closed += (_, _) =>
         {
             _closed = true;
             _brokerRequest?.Cancel();
+            _calendarLifetime.Cancel();
+            _calendarLifetime.Dispose();
             _broker?.Dispose();
         };
 
@@ -48,12 +78,24 @@ public sealed partial class PortfolioWindow : Window
         }
     }
 
+    private void UpdateViewSpacing(bool calendar)
+    {
+        if (_viewScroll is not null)
+        {
+            _viewScroll.VerticalScrollBarVisibility = calendar ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        }
+        if (_viewBody is null) return;
+        _viewBody.Margin = calendar ? new Thickness(24, 8, 24, 12) : new Thickness(24, 16, 24, 24);
+        _viewBody.RowSpacing = calendar ? 8 : 16;
+    }
+
     private async void ChangeAccount(object? sender, SelectionChangedEventArgs e)
     {
         if (AccountPicker.IsEnabled && _broker is { } broker &&
             AccountPicker.SelectedItem is PortfolioAccount account)
         {
             SaveActiveAccount(account);
+            CalendarView.SetAccount(broker, account, _calendarLifetime.Token);
             await LoadPositionsAsync(broker, account);
         }
     }
@@ -81,6 +123,7 @@ public sealed partial class PortfolioWindow : Window
     {
         AccountPicker.IsEnabled = false;
         AccountPicker.ItemsSource = null;
+        CalendarView.SetAccount(broker, null, _calendarLifetime.Token);
         ShowPortfolioStatus("Загружаем счета и оценки …");
         var accounts = await RunBrokerRequestAsync(broker.GetAccountsAsync, "Не удалось загрузить счета.");
         if (accounts is null || _closed || !ReferenceEquals(_broker, broker))
@@ -101,6 +144,7 @@ public sealed partial class PortfolioWindow : Window
         AccountPicker.SelectedItem = selected;
         AccountPicker.IsEnabled = true;
         SaveActiveAccount(selected);
+        CalendarView.SetAccount(broker, selected, _calendarLifetime.Token);
         await LoadPositionsAsync(broker, selected);
     }
 
@@ -211,8 +255,67 @@ public sealed partial class PortfolioWindow : Window
         AccountSettingsError.IsVisible = true;
     }
 
-    private async void AddApiToken(object? sender, RoutedEventArgs e) =>
-        await ShowTokenDialog(_hasSavedApiToken && _broker is null);
+    private async void AddOrRemoveApiToken(object? sender, RoutedEventArgs e)
+    {
+        if (_isTokenDialogOpen) return;
+        if (_hasSavedApiToken) await ConfirmApiTokenRemovalAsync();
+        else await ShowTokenDialog(unlock: false);
+    }
+
+    private async void UnlockApiToken(object? sender, RoutedEventArgs e) => await ShowTokenDialog(unlock: true);
+
+    private async Task ConfirmApiTokenRemovalAsync()
+    {
+        _isTokenDialogOpen = true;
+        try
+        {
+            if (await new RemoveApiTokenDialog().ShowDialog<bool?>(this) == true && !_closed)
+            {
+                RemoveApiToken();
+            }
+        }
+        finally
+        {
+            _isTokenDialogOpen = false;
+        }
+    }
+
+    private void RemoveApiToken()
+    {
+        try
+        {
+            _settings.RemoveApiToken();
+        }
+        catch (Exception error) when (LocalSettingsStore.IsStorageError(error))
+        {
+            ShowAccountSettingsError("Не удалось удалить API-токен из настроек.");
+            return;
+        }
+
+        _hasSavedApiToken = false;
+        DisconnectBroker();
+        _provider = BrokerProviders.Default;
+        AccountPicker.IsEnabled = false;
+        AccountPicker.ItemsSource = null;
+        AccountPicker.IsVisible = false;
+        CalendarView.SetAccount(null, null, _calendarLifetime.Token);
+        DemoAccountInfo.IsVisible = DemoBadge.IsVisible = true;
+        ApiTokenStatus.IsVisible = AccountSettingsError.IsVisible = false;
+        ShowPositions(DemoPositions);
+        UpdateTokenAction();
+    }
+
+    private void DisconnectBroker()
+    {
+        _brokerRequest?.Cancel();
+        _calendarLifetime.Cancel();
+        _calendarLifetime.Dispose();
+        _calendarLifetime = new CancellationTokenSource();
+        _broker?.Dispose();
+        _broker = null;
+    }
+
+    private void DismissApiTokenStatus(object? sender, RoutedEventArgs e) => ApiTokenStatus.IsVisible = false;
 
     private async Task ShowTokenDialog(bool unlock)
     {
@@ -225,7 +328,7 @@ public sealed partial class PortfolioWindow : Window
         BrokerCredentials? credentials;
         try
         {
-            credentials = await new ApiTokenDialog(unlock, _provider).ShowDialog<BrokerCredentials?>(this);
+            credentials = await new ApiTokenDialog(unlock, _provider, _settings).ShowDialog<BrokerCredentials?>(this);
         }
         finally
         {
@@ -239,7 +342,6 @@ public sealed partial class PortfolioWindow : Window
 
         if (BrokerProviders.Find(credentials.ProviderId) is not { } provider)
         {
-            _hasSavedApiToken = false;
             UpdateTokenAction();
             ShowPortfolioStatus("Брокер сохранённого токена недоступен. Добавьте токен подключённого брокера.");
             return;
@@ -250,8 +352,7 @@ public sealed partial class PortfolioWindow : Window
             ? "✓  API-токен разблокирован"
             : "✓  API-токен сохранён локально";
         ApiTokenStatus.IsVisible = true;
-        _brokerRequest?.Cancel();
-        _broker?.Dispose();
+        DisconnectBroker();
         _provider = provider;
         _broker = provider.Connect(credentials.Token);
         DemoBadge.IsVisible = false;
@@ -263,9 +364,10 @@ public sealed partial class PortfolioWindow : Window
 
     private void UpdateTokenAction()
     {
-        TokenActionText.Text = _hasSavedApiToken && _broker is null
-            ? "Разблокировать API-токен"
-            : "Добавить API-токен";
+        TokenActionText.Text = _hasSavedApiToken ? "Удалить API-токен" : "Добавить API-токен";
+        TokenActionPlus.IsVisible = !_hasSavedApiToken;
+        TokenAction.Classes.Set("primary", !_hasSavedApiToken);
+        UnlockTokenAction.IsVisible = _hasSavedApiToken && _broker is null;
         AutomationProperties.SetName(TokenAction, TokenActionText.Text);
     }
 

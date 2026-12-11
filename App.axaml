@@ -6,7 +6,7 @@
         <FluentTheme />
         <StyleInclude Source="avares://Fukumieki.Desktop/PortfolioStyles.axaml" />
         <Style Selector=":is(Window)">
-            <Setter Property="Icon" Value="/Assets/fukumieki.ico" />
+            <Setter Property="Icon" Value="/Assets/fukumieki-candlesticks.ico" />
         </Style>
     </Application.Styles>
 </Application>

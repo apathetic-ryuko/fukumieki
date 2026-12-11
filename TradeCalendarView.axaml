@@ -1,0 +1,227 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Fukumieki.TradeCalendarView">
+    <UserControl.Resources>
+        <SolidColorBrush x:Key="CalendarBackground" Color="#241D2A" />
+        <SolidColorBrush x:Key="CalendarSurface" Color="#2D2434" />
+        <SolidColorBrush x:Key="CalendarText" Color="#F7EFF8" />
+        <SolidColorBrush x:Key="CalendarMuted" Color="#CBBBD0" />
+        <SolidColorBrush x:Key="CalendarLine" Color="#51435A" />
+        <SolidColorBrush x:Key="CalendarOutline" Color="#AA94B6" />
+        <SolidColorBrush x:Key="CalendarAccent" Color="#DDC6FC" />
+        <SolidColorBrush x:Key="CalendarOnAccent" Color="#27183E" />
+        <SolidColorBrush x:Key="CalendarSelection" Color="#493759" />
+        <Color x:Key="SystemAccentColor">#DDC6FC</Color>
+        <Template x:Key="CalendarFocusAdorner">
+            <Border Margin="-5" CornerRadius="13" BorderThickness="2"
+                    BorderBrush="{StaticResource CalendarAccent}" IsHitTestVisible="False" />
+        </Template>
+    </UserControl.Resources>
+    <UserControl.Styles>
+        <Style Selector=":is(Button).calendarAction">
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{StaticResource CalendarOutline}" />
+            <Setter Property="Background" Value="{StaticResource CalendarSurface}" />
+            <Setter Property="Foreground" Value="{StaticResource CalendarAccent}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FocusAdorner" Value="{StaticResource CalendarFocusAdorner}" />
+        </Style>
+        <Style Selector=":is(Button).calendarAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource CalendarSelection}" />
+            <Setter Property="Foreground" Value="{StaticResource CalendarAccent}" />
+        </Style>
+        <Style Selector=":is(Button).calendarAction:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#574265" />
+            <Setter Property="Foreground" Value="{StaticResource CalendarAccent}" />
+        </Style>
+        <Style Selector=":is(Button).calendarAction:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource CalendarBackground}" />
+            <Setter Property="Foreground" Value="{StaticResource CalendarMuted}" />
+            <Setter Property="BorderBrush" Value="{StaticResource CalendarLine}" />
+        </Style>
+        <Style Selector="ToggleButton.calendarAction:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource CalendarAccent}" />
+            <Setter Property="Foreground" Value="{StaticResource CalendarOnAccent}" />
+            <Setter Property="BorderBrush" Value="{StaticResource CalendarAccent}" />
+        </Style>
+        <Style Selector="ToggleButton.calendarAction:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#ECD9FF" />
+            <Setter Property="Foreground" Value="{StaticResource CalendarOnAccent}" />
+        </Style>
+        <Style Selector="ToggleButton.calendarAction:checked:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#CAB0ED" />
+            <Setter Property="Foreground" Value="{StaticResource CalendarOnAccent}" />
+        </Style>
+        <Style Selector="Button.calendarDay">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{StaticResource CalendarLine}" />
+            <Setter Property="FocusAdorner" Value="{StaticResource CalendarFocusAdorner}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                      Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
+                                      BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" />
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.calendarDay:pointerover /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="{StaticResource CalendarOutline}" />
+        </Style>
+        <Style Selector="Button.calendarDay.selected /template/ ContentPresenter">
+            <Setter Property="BorderBrush" Value="{StaticResource CalendarAccent}" />
+            <Setter Property="BorderThickness" Value="2" />
+        </Style>
+        <Style Selector="TextBlock.calendarCaption">
+            <Setter Property="Foreground" Value="{StaticResource CalendarMuted}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="LineHeight" Value="16" />
+        </Style>
+    </UserControl.Styles>
+    <ThemeVariantScope RequestedThemeVariant="Dark">
+        <Border BorderBrush="{StaticResource CalendarLine}" BorderThickness="1" CornerRadius="20"
+                Background="{StaticResource CalendarBackground}" ClipToBounds="True">
+            <Grid RowDefinitions="Auto,*">
+                <Border x:Name="CalendarBanner" Padding="24,4" BorderThickness="0,0,0,1" BorderBrush="{StaticResource CalendarLine}">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
+                            <GradientStop Color="#4E303A" Offset="0" />
+                            <GradientStop Color="#493759" Offset="0.48" />
+                            <GradientStop Color="#2C3B51" Offset="1" />
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Border Width="32" Height="32" CornerRadius="10" Background="{StaticResource CalendarSurface}"
+                                    BorderBrush="{StaticResource CalendarLine}" BorderThickness="1" IsHitTestVisible="False">
+                                <Path Width="16" Height="16" Stretch="Uniform" HorizontalAlignment="Center"
+                                      VerticalAlignment="Center" Fill="{StaticResource CalendarAccent}"
+                                      Data="M 12,0 L 15,9 L 24,12 L 15,15 L 12,24 L 9,15 L 0,12 L 9,9 Z" />
+                            </Border>
+                            <TextBlock Text="Календарь сделок" FontSize="14" FontWeight="SemiBold"
+                                       Foreground="{StaticResource CalendarText}" VerticalAlignment="Center" />
+                            <TextBlock Text="✿✦" FontSize="14" Foreground="#F1A9C2" VerticalAlignment="Center"
+                                       AutomationProperties.AccessibilityView="Raw" />
+                        </StackPanel>
+                        <CheckBox x:Name="Usd" Grid.Column="1" Content="Пересчитать в USD" MinHeight="36"
+                                  VerticalAlignment="Center" Foreground="{StaticResource CalendarMuted}"
+                                  FocusAdorner="{StaticResource CalendarFocusAdorner}"
+                                  ToolTip.Tip="Пересчёт по последней котировке фьючерса USDRUBF. Если котировка недоступна, используется курс Банка России." />
+                    </Grid>
+                </Border>
+                <Grid x:Name="CalendarBody" Grid.Row="1" Margin="24,12" RowDefinitions="Auto,Auto,*" RowSpacing="8">
+                    <Grid x:Name="MonthOverview" ColumnDefinitions="*,Auto,*">
+                        <StackPanel Spacing="4" VerticalAlignment="Center">
+                            <WrapPanel ItemSpacing="8" LineSpacing="4">
+                                <Button x:Name="PreviousMonth" Classes="calendarAction" Width="36" Padding="0" FontSize="18" Content="‹"
+                                        AutomationProperties.Name="Предыдущий месяц" ToolTip.Tip="Предыдущий месяц" />
+                                <Button x:Name="NextMonth" Classes="calendarAction" Width="36" Padding="0" FontSize="18" Content="›"
+                                        AutomationProperties.Name="Следующий месяц" ToolTip.Tip="Следующий месяц" />
+                                <Button x:Name="RefreshMonth" Classes="calendarAction" Content="Обновить месяц"
+                                        AutomationProperties.Name="Обновить месяц"
+                                        ToolTip.Tip="Загрузить сделки за открытый месяц заново" />
+                                <ToggleButton x:Name="Weekly" Classes="calendarAction" Width="40" Height="40" Padding="0" IsChecked="True"
+                                              AutomationProperties.Name="Итоги по неделям" ToolTip.Tip="Показать или скрыть итоги по неделям">
+                                    <StackPanel>
+                                        <TextBlock Text="week" TextAlignment="Center" FontSize="11" LineHeight="14" FontWeight="SemiBold" />
+                                        <TextBlock Text="p&amp;l" TextAlignment="Center" FontSize="11" LineHeight="14" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                </ToggleButton>
+                            </WrapPanel>
+                            <TextBlock x:Name="MonthLabel" FontSize="28" LineHeight="34" FontWeight="SemiBold"
+                                       Foreground="{StaticResource CalendarText}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="CalendarSubtitle" Classes="calendarCaption" Text="Закрытые сделки" />
+                        </StackPanel>
+                        <Border x:Name="MonthSummary" Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0"
+                                Background="{StaticResource CalendarSelection}" BorderBrush="{StaticResource CalendarLine}"
+                                BorderThickness="1" CornerRadius="10" MinWidth="148" Padding="12,8">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Classes="calendarCaption" Text="Итог месяца" HorizontalAlignment="Right" />
+                                    <TextBlock x:Name="MonthTotal" FontWeight="SemiBold" FontSize="24" LineHeight="30"
+                                               HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                    <TextBlock x:Name="MonthTax" Classes="calendarCaption" HorizontalAlignment="Right"
+                                               TextTrimming="CharacterEllipsis">
+                                        <ToolTip.Tip>
+                                            <TextBlock MaxWidth="320" TextWrapping="Wrap"
+                                                       Text="Справочная оценка: 13% от положительного итога месяца.&#10;&#10;Для доходов резидентов РФ от операций с ценными бумагами за 2026 год действуют ставки 13% и 15%. С 2027 года применяется пятиступенчатая шкала: 13%, 15%, 18%, 20% и 22%. Фактический налог зависит от годовой налоговой базы." />
+                                        </ToolTip.Tip>
+                                    </TextBlock>
+                                </StackPanel>
+                        </Border>
+                    </Grid>
+                    <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="8" Height="16">
+                        <TextBlock x:Name="CalendarStatus" Classes="calendarCaption" IsVisible="False"
+                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock x:Name="ExchangeStatus" Classes="calendarCaption" IsVisible="False"
+                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </Grid>
+                    <Grid x:Name="CalendarContent" Grid.Row="2" RowDefinitions="*,Auto" RowSpacing="8">
+                        <Grid x:Name="CalendarLayout" ColumnDefinitions="*,Auto,*">
+                            <StackPanel x:Name="CalendarWeeks" Spacing="4" VerticalAlignment="Top" />
+                            <Border x:Name="DayCard" Grid.Column="1" VerticalAlignment="Top" CornerRadius="16" Padding="12"
+                                    BorderBrush="{StaticResource CalendarLine}" BorderThickness="1"
+                                    Background="{StaticResource CalendarSurface}" Margin="12,0,0,0">
+                                <Grid RowDefinitions="Auto,*">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock x:Name="DayLabel" Classes="portfolioSection" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource CalendarAccent}" />
+                                        <TextBlock x:Name="DayTradeCount" Classes="calendarCaption" IsVisible="False"
+                                                   AutomationProperties.LiveSetting="Polite" />
+                                        <TextBlock x:Name="DayTotal" FontWeight="SemiBold" FontSize="22" LineHeight="28" TextWrapping="Wrap"
+                                                   AutomationProperties.LiveSetting="Polite" />
+                                        <TextBlock x:Name="DayStatus" Classes="calendarCaption" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Grid Grid.Row="1">
+                                        <ScrollViewer x:Name="DayTradesScroll" HorizontalScrollBarVisibility="Disabled"
+                                                      VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
+                                            <StackPanel x:Name="DayTrades" Margin="0,8,0,0" Spacing="8" />
+                                        </ScrollViewer>
+                                        <Panel x:Name="DayTradesFade" Height="22" VerticalAlignment="Bottom"
+                                               ClipToBounds="True" IsHitTestVisible="False" IsVisible="False">
+                                            <Border>
+                                                <Border.Background>
+                                                    <VisualBrush Visual="{Binding #DayTradesScroll}" Stretch="None"
+                                                                 AlignmentX="Left" AlignmentY="Bottom" />
+                                                </Border.Background>
+                                                <Border.Effect>
+                                                    <BlurEffect Radius="3" />
+                                                </Border.Effect>
+                                                <Border.OpacityMask>
+                                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                                        <GradientStop Color="Transparent" Offset="0" />
+                                                        <GradientStop Color="Black" Offset="1" />
+                                                    </LinearGradientBrush>
+                                                </Border.OpacityMask>
+                                            </Border>
+                                            <Border>
+                                                <Border.Background>
+                                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                                                        <GradientStop Color="#002D2434" Offset="0" />
+                                                        <GradientStop Color="#F22D2434" Offset="1" />
+                                                    </LinearGradientBrush>
+                                                </Border.Background>
+                                            </Border>
+                                        </Panel>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                        <WrapPanel x:Name="HeatLegend" Grid.Row="1" ItemSpacing="8" LineSpacing="4" />
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Border>
+    </ThemeVariantScope>
+</UserControl>

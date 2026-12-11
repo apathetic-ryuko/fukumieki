@@ -8,6 +8,8 @@ internal interface IPortfolioBroker : IDisposable
 {
     Task<PortfolioAccount[]> GetAccountsAsync(CancellationToken cancellation);
     Task<BrokerPortfolio> GetPortfolioAsync(string accountId, CancellationToken cancellation);
+    Task<TradeMonth> GetTradeMonthAsync(PortfolioAccount account, DateOnly month, bool refresh, CancellationToken cancellation);
+    Task<UsdRate?> GetIndicativeUsdRateAsync(CancellationToken cancellation);
 }
 
 internal sealed record BrokerPortfolio(PortfolioAmount? Valuation, PortfolioPosition[] Positions);

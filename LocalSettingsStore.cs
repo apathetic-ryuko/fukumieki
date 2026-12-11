@@ -50,6 +50,9 @@ internal sealed class LocalSettingsStore(string path)
     public void SaveActiveAccount(string accountId) =>
         Update(settings => settings with { ActiveAccountId = accountId });
 
+    public void RemoveApiToken() =>
+        Update(settings => settings with { EncryptedApiToken = null, ApiTokenBrokerId = null });
+
     public void SaveApiToken(BrokerCredentials credentials, string pin)
     {
         ValidatePin(pin);

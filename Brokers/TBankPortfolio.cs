@@ -12,7 +12,7 @@ using SdkPosition = Tinkoff.InvestApi.V1.PortfolioPosition;
 
 namespace Fukumieki;
 
-internal sealed class TBankPortfolio : IPortfolioBroker
+internal sealed partial class TBankPortfolio : IPortfolioBroker
 {
     private readonly ServiceProvider _services;
     private readonly InvestApiClient _client;
@@ -71,7 +71,11 @@ internal sealed class TBankPortfolio : IPortfolioBroker
                 var name = string.IsNullOrWhiteSpace(account.Name)
                     ? account.Type == AccountType.TinkoffIis ? $"ИИС · {account.Id}" : $"Брокерский счёт · {account.Id}"
                     : account.Name;
-                result[index] = new PortfolioAccount(account.Id, name, Money(portfolio?.TotalAmountPortfolio));
+                result[index] = new PortfolioAccount(account.Id, name, Money(portfolio?.TotalAmountPortfolio))
+                {
+                    OpenedDay = account.OpenedDate is { Seconds: > 0 } opened
+                        ? TradeCalendar.MoscowDate(opened.ToDateTimeOffset()) : null
+                };
             }).ConfigureAwait(false);
         return result;
     }
@@ -89,6 +93,39 @@ internal sealed class TBankPortfolio : IPortfolioBroker
             cancellation.ThrowIfCancellationRequested();
             throw BrokerError(error);
         }
+    }
+
+    public async Task<UsdRate?> GetIndicativeUsdRateAsync(CancellationToken cancellation)
+    {
+        var request = new GetLastPricesRequest { InstrumentStatus = InstrumentStatus.All };
+        request.InstrumentId.Add("USDRUBF_SPBFUT");
+        try
+        {
+            var response = await _client.MarketData.GetLastPricesAsync(request, deadline: Deadline(),
+                cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
+            return ReadUsdFutureQuote(response.LastPrices, DateTimeOffset.UtcNow);
+        }
+        catch (RpcException error)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            throw BrokerError(error);
+        }
+    }
+
+    internal static UsdRate? ReadUsdFutureQuote(IEnumerable<LastPrice> quotes, DateTimeOffset now)
+    {
+        var earliest = now.AddDays(-7);
+        foreach (var quote in quotes.OrderByDescending(quote => quote.Time?.ToDateTimeOffset()))
+        {
+            if (quote.Time?.ToDateTimeOffset() is { } time && time >= earliest && time <= now &&
+                Number(quote.Price) is > 0m and var rubles)
+            {
+                // USDRUBF is quoted in RUB per USD. The 1000 USD contract size only affects the contract value.
+                return new UsdRate(rubles, TradeCalendar.MoscowDate(time), time);
+            }
+        }
+
+        return null;
     }
 
     private Task<PortfolioResponse> FetchPortfolioAsync(string accountId, CancellationToken cancellation) =>

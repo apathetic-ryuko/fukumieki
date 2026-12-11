@@ -42,6 +42,34 @@
         <Setter Property="LineHeight" Value="28" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <Style Selector="TabItem.accountTab">
+        <Setter Property="Margin" Value="0,0,4,0" />
+        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{StaticResource PortfolioMutedBrush}" />
+        <Setter Property="FocusAdorner" Value="{StaticResource PortfolioFocusAdorner}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <ContentPresenter Name="PART_ContentPresenter"
+                                  Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                                  Padding="{TemplateBinding Padding}" VerticalContentAlignment="Center"
+                                  FontSize="{TemplateBinding FontSize}" Foreground="{TemplateBinding Foreground}"
+                                  CornerRadius="10,10,0,0" Background="{StaticResource PortfolioSelectionBrush}"
+                                  BorderBrush="{StaticResource PortfolioLineBrush}" BorderThickness="1" />
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="TabItem.accountTab:pointerover /template/ ContentPresenter">
+        <Setter Property="BorderBrush" Value="{StaticResource PortfolioOutlineBrush}" />
+    </Style>
+    <Style Selector="TabItem.accountTab:selected /template/ ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource PortfolioWindowBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource PortfolioLineBrush}" />
+        <Setter Property="BorderThickness" Value="1,1,1,0" />
+        <Setter Property="Foreground" Value="{StaticResource PortfolioAccentBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
     <Style Selector="TextBlock.portfolioSection">
         <Setter Property="FontSize" Value="16" />
         <Setter Property="LineHeight" Value="22" />
@@ -101,6 +129,24 @@
     <Style Selector="Button.portfolioButton.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="#4D307B" />
         <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.tokenStatusDismiss">
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Background" Value="#347F66" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FocusAdorner" Value="{StaticResource PortfolioFocusAdorner}" />
+    </Style>
+    <Style Selector="Button.tokenStatusDismiss:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#2D705A" />
+    </Style>
+    <Style Selector="Button.tokenStatusDismiss:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#265E4C" />
     </Style>
     <Style Selector="ComboBox.portfolioField, TextBox.portfolioField">
         <Setter Property="MinHeight" Value="36" />

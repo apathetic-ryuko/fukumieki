@@ -10,6 +10,7 @@ public sealed class PortfolioAccount(string id, string name, PortfolioAmount? va
 
     public string Id { get; } = id;
     public string Name { get; } = name;
+    internal DateOnly? OpenedDay { get; init; }
     public string Valuation => _valuation?.Format() ?? "—";
     public event PropertyChangedEventHandler? PropertyChanged;
 

@@ -7,18 +7,19 @@ namespace Fukumieki;
 
 public sealed partial class ApiTokenDialog : Window
 {
-    private readonly LocalSettingsStore _settings = new();
+    private readonly LocalSettingsStore _settings;
     private readonly bool _unlock;
     private readonly BrokerProvider _provider;
 
-    public ApiTokenDialog() : this(unlock: false, BrokerProviders.Default)
+    public ApiTokenDialog() : this(unlock: false, BrokerProviders.Default, new LocalSettingsStore())
     {
     }
 
-    internal ApiTokenDialog(bool unlock, BrokerProvider provider)
+    internal ApiTokenDialog(bool unlock, BrokerProvider provider, LocalSettingsStore settings)
     {
         _unlock = unlock;
         _provider = provider;
+        _settings = settings;
         InitializeComponent();
         if (unlock)
         {
