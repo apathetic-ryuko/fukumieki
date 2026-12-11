@@ -1,0 +1,50 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Fukumieki.ApiTokenDialog"
+        Classes="portfolio"
+        Title="Добавить API-токен"
+        Width="432" SizeToContent="Height" CanResize="False"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <Border Margin="16" Padding="24" CornerRadius="16"
+            BorderThickness="1" BorderBrush="{StaticResource PortfolioLineBrush}"
+            Background="{StaticResource PortfolioSurfaceBrush}">
+        <StackPanel Spacing="16">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="DialogHeading" Classes="portfolioTitle" Text="Добавить API-токен" />
+                <TextBlock x:Name="DialogDescription" Text="Задайте PIN-код для доступа к токену при запуске."
+                           Foreground="{StaticResource PortfolioMutedBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <StackPanel x:Name="TokenFields" Spacing="4">
+                <TextBlock Classes="portfolioCaption" Text="API-токен" />
+                <TextBox x:Name="TokenInput" Classes="portfolioField" PasswordChar="●"
+                         PlaceholderText="Введите токен" AutomationProperties.Name="API-токен"
+                         TextChanged="ClearError" />
+            </StackPanel>
+
+            <StackPanel Spacing="4">
+                <TextBlock Classes="portfolioCaption" Text="PIN-код" />
+                <TextBox x:Name="PinInput" Classes="portfolioField" PasswordChar="●" MaxLength="4"
+                         PlaceholderText="4 цифры" AutomationProperties.Name="PIN-код" TextChanged="ClearError" />
+            </StackPanel>
+
+            <StackPanel x:Name="PinConfirmationFields" Spacing="4">
+                <TextBlock Classes="portfolioCaption" Text="Повторите PIN-код" />
+                <TextBox x:Name="PinConfirmation" Classes="portfolioField" PasswordChar="●" MaxLength="4"
+                         AutomationProperties.Name="Повторите PIN-код" TextChanged="ClearError" />
+            </StackPanel>
+
+            <Border x:Name="TokenError" IsVisible="False" Background="#FFE2E9" CornerRadius="8"
+                    Padding="8,4" AutomationProperties.LiveSetting="Assertive">
+                <TextBlock x:Name="TokenErrorText" Classes="portfolioCaption" TextWrapping="Wrap"
+                           Foreground="{StaticResource PortfolioNegativeBrush}" />
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button Classes="portfolioButton" Content="Отмена" IsCancel="True" Click="Cancel" />
+                <Button x:Name="SubmitButton" Classes="portfolioButton primary" Content="Сохранить"
+                        IsDefault="True" Click="Submit" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

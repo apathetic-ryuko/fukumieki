@@ -1,0 +1,48 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Fukumieki;
+
+internal interface IPortfolioBroker : IDisposable
+{
+    Task<PortfolioAccount[]> GetAccountsAsync(CancellationToken cancellation);
+    Task<BrokerPortfolio> GetPortfolioAsync(string accountId, CancellationToken cancellation);
+}
+
+internal sealed record BrokerPortfolio(PortfolioAmount? Valuation, PortfolioPosition[] Positions);
+
+internal sealed class BrokerCredentials(string? providerId, string token)
+{
+    public string? ProviderId { get; } = providerId;
+    public string Token { get; } = token;
+}
+
+internal sealed record BrokerProvider(string Id, string Name, Func<string, IPortfolioBroker> Connect)
+{
+    public string AccountKey(string accountId) => $"{Id}:{accountId}";
+}
+
+internal static class BrokerProviders
+{
+    public static readonly BrokerProvider Default = new("tbank", "Т‑Инвестиции", token => new TBankPortfolio(token));
+    private static readonly BrokerProvider[] Providers = [Default];
+
+    public static BrokerProvider? Find(string? providerId) =>
+        providerId is null ? Default : Array.Find(Providers, provider => provider.Id == providerId);
+}
+
+internal enum BrokerFailure
+{
+    Unknown,
+    Unauthorized,
+    Forbidden,
+    Unavailable,
+    Throttled
+}
+
+internal sealed class BrokerRequestException(BrokerFailure failure, Exception cause) :
+    Exception("The brokerage request failed.", cause)
+{
+    public BrokerFailure Failure { get; } = failure;
+}

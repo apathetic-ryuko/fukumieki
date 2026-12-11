@@ -1,0 +1,13 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build desktop",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["build", "${workspaceFolder}/Fukumieki.Desktop.csproj"],
+            "problemMatcher": "$msCompile",
+            "group": { "kind": "build", "isDefault": true }
+        }
+    ]
+}

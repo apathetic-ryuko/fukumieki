@@ -1,0 +1,123 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Styles.Resources>
+        <SolidColorBrush x:Key="PortfolioWindowBrush" Color="#FFF8F4" />
+        <SolidColorBrush x:Key="PortfolioSurfaceBrush" Color="#FFFCFA" />
+        <SolidColorBrush x:Key="PortfolioTextBrush" Color="#2E2535" />
+        <SolidColorBrush x:Key="PortfolioMutedBrush" Color="#675A6D" />
+        <SolidColorBrush x:Key="PortfolioAccentBrush" Color="#68479A" />
+        <SolidColorBrush x:Key="PortfolioSelectionBrush" Color="#EADFF8" />
+        <SolidColorBrush x:Key="PortfolioLineBrush" Color="#E6D9E3" />
+        <SolidColorBrush x:Key="PortfolioOutlineBrush" Color="#8D7E94" />
+        <SolidColorBrush x:Key="PortfolioPositiveBrush" Color="#28624F" />
+        <SolidColorBrush x:Key="PortfolioNegativeBrush" Color="#992E50" />
+        <Template x:Key="PortfolioFocusAdorner">
+            <Border Margin="-5" CornerRadius="15" IsHitTestVisible="False"
+                    BorderThickness="2" BorderBrush="{StaticResource PortfolioAccentBrush}" />
+        </Template>
+    </Styles.Resources>
+
+    <Style Selector="Window.portfolio">
+        <Style.Resources>
+            <Color x:Key="SystemAccentColor">#68479A</Color>
+            <Color x:Key="SystemAccentColorDark1">#5B3B8C</Color>
+            <Color x:Key="SystemAccentColorDark2">#4D307B</Color>
+            <SolidColorBrush x:Key="SystemControlFocusVisualPrimaryBrush" Color="#68479A" />
+            <SolidColorBrush x:Key="ComboBoxDropDownBackground" Color="#FFFCFA" />
+            <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush" Color="#E6D9E3" />
+            <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected" Color="#EADFF8" />
+            <SolidColorBrush x:Key="ComboBoxItemForegroundSelected" Color="#68479A" />
+        </Style.Resources>
+        <Setter Property="RequestedThemeVariant" Value="Light" />
+        <Setter Property="Background" Value="{StaticResource PortfolioWindowBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource PortfolioTextBrush}" />
+        <Setter Property="FontFamily" Value="Segoe UI, $Default" />
+        <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="Window.portfolio TextBlock">
+        <Setter Property="LineHeight" Value="20" />
+    </Style>
+    <Style Selector="TextBlock.portfolioTitle">
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="LineHeight" Value="28" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.portfolioSection">
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="LineHeight" Value="22" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.portfolioCaption">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="16" />
+        <Setter Property="Foreground" Value="{StaticResource PortfolioMutedBrush}" />
+    </Style>
+    <Style Selector="TextBlock.portfolioNumber">
+        <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, monospace" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="HorizontalAlignment" Value="Right" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.portfolioProfit">
+        <Setter Property="Foreground" Value="{StaticResource PortfolioMutedBrush}" />
+    </Style>
+    <Style Selector="TextBlock.portfolioProfit.positive">
+        <Setter Property="Foreground" Value="{StaticResource PortfolioPositiveBrush}" />
+    </Style>
+    <Style Selector="TextBlock.portfolioProfit.negative">
+        <Setter Property="Foreground" Value="{StaticResource PortfolioNegativeBrush}" />
+    </Style>
+    <Style Selector=":is(Button).portfolioButton">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Background" Value="{StaticResource PortfolioSurfaceBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource PortfolioAccentBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource PortfolioOutlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FocusAdorner" Value="{StaticResource PortfolioFocusAdorner}" />
+    </Style>
+    <Style Selector=":is(Button).portfolioButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource PortfolioSelectionBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource PortfolioAccentBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.portfolioButton:checked /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{StaticResource PortfolioSelectionBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource PortfolioAccentBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource PortfolioAccentBrush}" />
+    </Style>
+    <Style Selector="Button.portfolioButton.primary">
+        <Setter Property="Background" Value="{StaticResource PortfolioAccentBrush}" />
+        <Setter Property="Foreground" Value="White" />
+        <Setter Property="BorderThickness" Value="0" />
+    </Style>
+    <Style Selector="Button.portfolioButton.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#5B3B8C" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.portfolioButton.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="#4D307B" />
+        <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="ComboBox.portfolioField, TextBox.portfolioField">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Background" Value="{StaticResource PortfolioSurfaceBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource PortfolioTextBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource PortfolioOutlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="FocusAdorner" Value="{StaticResource PortfolioFocusAdorner}" />
+    </Style>
+    <Style Selector="ComboBox.portfolioField">
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.portfolioField">
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox.portfolioField.invalid /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{StaticResource PortfolioNegativeBrush}" />
+    </Style>
+</Styles>

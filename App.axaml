@@ -1,0 +1,12 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Fukumieki.App"
+             RequestedThemeVariant="Dark">
+    <Application.Styles>
+        <FluentTheme />
+        <StyleInclude Source="avares://Fukumieki.Desktop/PortfolioStyles.axaml" />
+        <Style Selector=":is(Window)">
+            <Setter Property="Icon" Value="/Assets/fukumieki.ico" />
+        </Style>
+    </Application.Styles>
+</Application>

@@ -1,0 +1,7 @@
+bin/
+obj/
+settings.json
+settings.json.*.tmp
+api-token.key
+api-token.key.*.tmp
+.vscode/settings.json

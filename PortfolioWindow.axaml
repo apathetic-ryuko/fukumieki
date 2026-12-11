@@ -1,0 +1,175 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Fukumieki"
+        x:Class="Fukumieki.PortfolioWindow"
+        Classes="portfolio"
+        Title="Fukumieki"
+        Width="1000" Height="520" MinWidth="640" MinHeight="480"
+        WindowStartupLocation="CenterScreen">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24" Spacing="16">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <Border Width="36" Height="36" CornerRadius="10"
+                            Background="{StaticResource PortfolioSelectionBrush}">
+                        <Path Width="18" Height="18" Stretch="Uniform"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Fill="{StaticResource PortfolioAccentBrush}"
+                              Data="M 12,0 L 15,9 L 24,12 L 15,15 L 12,24 L 9,15 L 0,12 L 9,9 Z" />
+                    </Border>
+                    <TextBlock Classes="portfolioSection" Text="Fukumieki" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <ToggleButton x:Name="MascotToggle" Classes="portfolioButton" Content="Маскот"
+                                  IsCheckedChanged="ToggleMascot" ToolTip.Tip="Показать или скрыть маскота на рабочем столе" />
+                    <Button x:Name="TokenAction" Classes="portfolioButton primary" Click="AddApiToken"
+                            AutomationProperties.Name="Добавить API-токен">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Path Width="12" Height="12" Stretch="Uniform" Stroke="White" StrokeThickness="1.5"
+                                  VerticalAlignment="Center" Data="M 0,5 L 10,5 M 5,0 L 5,10" />
+                            <TextBlock x:Name="TokenActionText" Text="Добавить API-токен" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <Border x:Name="ApiTokenStatus" IsVisible="False" Padding="12,8" CornerRadius="10"
+                    Background="#D8F3E9" AutomationProperties.LiveSetting="Polite">
+                <TextBlock x:Name="ApiTokenStatusText" Foreground="{StaticResource PortfolioPositiveBrush}" />
+            </Border>
+            <Border x:Name="AccountSettingsError" IsVisible="False" Padding="12,8" CornerRadius="10"
+                    Background="#FFE2E9" AutomationProperties.LiveSetting="Polite">
+                <TextBlock x:Name="AccountSettingsErrorText" Foreground="{StaticResource PortfolioNegativeBrush}" />
+            </Border>
+
+            <Border CornerRadius="16" BorderBrush="{StaticResource PortfolioLineBrush}" BorderThickness="1"
+                    ClipToBounds="True">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0%,100%" EndPoint="100%,0%">
+                        <GradientStop Color="#FFF2EB" Offset="0" />
+                        <GradientStop Color="#F3E9FC" Offset="0.64" />
+                        <GradientStop Color="#DCEFFB" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.Background>
+                <Grid MinHeight="168" ColumnDefinitions="*,196">
+                    <StackPanel Margin="24,16" Spacing="12" VerticalAlignment="Center">
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="portfolioTitle" Text="Портфель" />
+                            <TextBlock Text="Открытые позиции по брокерскому счёту"
+                                       Foreground="{StaticResource PortfolioMutedBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock Classes="portfolioCaption" Text="Рабочий брокерский счёт" />
+                            <Grid x:Name="DemoAccountInfo" ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                                  MaxWidth="432" HorizontalAlignment="Left">
+                                <Border Background="{StaticResource PortfolioSurfaceBrush}"
+                                        BorderBrush="{StaticResource PortfolioOutlineBrush}" BorderThickness="1"
+                                        CornerRadius="10" MinHeight="36" Padding="12,4">
+                                    <TextBlock Text="Пример счёта, для работы добавьте токен"
+                                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </Border>
+                                <HyperlinkButton Grid.Column="1" Classes="portfolioButton" Content="?"
+                                                 Width="36" Padding="0" VerticalAlignment="Center"
+                                                 NavigateUri="https://www.tbank.ru/invest/settings/api/"
+                                                 AutomationProperties.Name="Документация по API-токену Т‑Инвестиций"
+                                                 ToolTip.Tip="Как получить API-токен Т‑Инвестиций" />
+                            </Grid>
+                            <ComboBox x:Name="AccountPicker" Classes="portfolioField" IsVisible="False"
+                                      MinWidth="312" MaxWidth="432" HorizontalAlignment="Left"
+                                      AutomationProperties.Name="Рабочий брокерский счёт">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="local:PortfolioAccount">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                            <TextBlock Text="{CompiledBinding Name}" TextTrimming="CharacterEllipsis"
+                                                       ToolTip.Tip="{CompiledBinding Name}" />
+                                            <TextBlock Grid.Column="1" Classes="portfolioNumber" Text="{CompiledBinding Valuation}"
+                                                       Foreground="{StaticResource PortfolioAccentBrush}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                    </StackPanel>
+                    <Panel Grid.Column="1" Height="168" ClipToBounds="True" IsHitTestVisible="False"
+                           AutomationProperties.AccessibilityView="Raw">
+                        <Ellipse Width="168" Height="168" Margin="0,10,12,0"
+                                 HorizontalAlignment="Right" VerticalAlignment="Top"
+                                 Stroke="#FFFCFA" StrokeThickness="1.5" />
+                        <Ellipse Width="138" Height="138" Margin="0,25,27,0"
+                                 HorizontalAlignment="Right" VerticalAlignment="Top"
+                                 Fill="#42FFFCFA" Stroke="#A8FFFCFA" StrokeThickness="1" />
+                        <Image Source="avares://Fukumieki.Desktop/Assets/mascot.png"
+                               Width="220" Height="220" Stretch="Uniform"
+                               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-8,0,0" />
+                        <Path Fill="White" Width="20" Height="20" Stretch="Uniform"
+                              Margin="8,24,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                              Data="M 12,0 L 15,9 L 24,12 L 15,15 L 12,24 L 9,15 L 0,12 L 9,9 Z" />
+                        <Path Fill="#FFFCFA" Width="12" Height="12" Stretch="Uniform"
+                              Margin="0,96,16,0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                              Data="M 12,0 L 15,9 L 24,12 L 15,15 L 12,24 L 9,15 L 0,12 L 9,9 Z" />
+                    </Panel>
+                </Grid>
+            </Border>
+
+            <Border Background="{StaticResource PortfolioSurfaceBrush}" BorderBrush="{StaticResource PortfolioLineBrush}"
+                    BorderThickness="1" CornerRadius="16" ClipToBounds="True">
+                <StackPanel>
+                    <Grid ColumnDefinitions="*,Auto" Margin="16,12">
+                        <TextBlock Classes="portfolioSection" Text="Текущие позиции" VerticalAlignment="Center" />
+                        <Border x:Name="DemoBadge" Grid.Column="1" Padding="8,4" CornerRadius="10"
+                                Background="{StaticResource PortfolioAccentBrush}">
+                            <TextBlock Classes="portfolioCaption" Text="Демоданные"
+                                       Foreground="White" FontWeight="SemiBold" />
+                        </Border>
+                    </Grid>
+
+                    <Border x:Name="TableHeader" Background="#F8F1FA" BorderBrush="{StaticResource PortfolioLineBrush}"
+                            BorderThickness="0,1">
+                        <Grid ColumnDefinitions="2.2*,0.75*,1.2*,1.1*,1.3*" Margin="16,8">
+                            <TextBlock Classes="portfolioCaption" Text="Инструмент" />
+                            <TextBlock Grid.Column="1" Classes="portfolioCaption" Text="Кол-во" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Column="2" Classes="portfolioCaption" Text="Средняя цена" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Column="3" Classes="portfolioCaption" Text="Текущая цена" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Column="4" Classes="portfolioCaption" Text="Прибыль / убыток" HorizontalAlignment="Right" />
+                        </Grid>
+                    </Border>
+
+                    <ItemsControl x:Name="Positions">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:PortfolioPosition">
+                                <Border BorderBrush="{StaticResource PortfolioLineBrush}" BorderThickness="0,0,0,1">
+                                    <Grid ColumnDefinitions="2.2*,0.75*,1.2*,1.1*,1.3*" Margin="16,8">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{CompiledBinding Ticker}" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Classes="portfolioCaption" Text="{CompiledBinding Instrument}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{CompiledBinding Instrument}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Classes="portfolioNumber" Text="{CompiledBinding Quantity}" />
+                                        <TextBlock Grid.Column="2" Classes="portfolioNumber" Text="{CompiledBinding AveragePrice}" />
+                                        <TextBlock Grid.Column="3" Classes="portfolioNumber" Text="{CompiledBinding LastPrice}" />
+                                        <TextBlock Grid.Column="4" Classes="portfolioNumber portfolioProfit"
+                                                   Classes.positive="{CompiledBinding IsProfit}"
+                                                   Classes.negative="{CompiledBinding IsLoss}"
+                                                   Text="{CompiledBinding Profit}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <StackPanel x:Name="PortfolioStatus" IsVisible="False" Spacing="12" Margin="24,32">
+                        <TextBlock x:Name="PortfolioStatusText" Classes="portfolioSection" TextAlignment="Center"
+                                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <Button x:Name="RetryBrokerButton" IsVisible="False" Classes="portfolioButton" Content="Повторить"
+                                HorizontalAlignment="Center" Click="RetryBroker" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="PositionCount" Classes="portfolioCaption"
+                               Margin="16,12" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

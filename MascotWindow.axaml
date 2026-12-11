@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Fukumieki.MascotWindow"
+        Title="Fukumieki"
+        Width="640"
+        Height="640"
+        CanResize="False"
+        ShowActivated="False"
+        Topmost="True"
+        WindowDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        Opened="PlaceInScreenCorner"
+        KeyDown="CloseOnEscape">
+    <Image Source="avares://Fukumieki.Desktop/Assets/mascot.png"
+           Stretch="Uniform"
+           PointerPressed="StartDragging">
+        <Image.ContextMenu>
+            <ContextMenu>
+                <MenuItem Header="Закрыть" Click="CloseFromMenu" />
+            </ContextMenu>
+        </Image.ContextMenu>
+    </Image>
+</Window>
