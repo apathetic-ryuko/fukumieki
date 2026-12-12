@@ -282,6 +282,9 @@ public sealed partial class TradeCalendarView : UserControl
         MonthTotal.Foreground = ResultBrush(total);
         var tax = total is { } result ? Math.Max(0m, result) * ReferenceTaxRate : (decimal?)null;
         MonthTax.Text = $"Налог 13%: {Format(tax).TrimStart('+')}";
+        var commission = _report?.Days.SelectMany(day => day).Sum(trade => trade.CommissionRubles);
+        MonthCommission.Text = $"Комиссия: {Format(commission).TrimStart('+')}";
+        ToolTip.SetTip(MonthCommission, $"{MonthCommission.Text}. За позиции, полностью закрытые в этом месяце.");
         UpdateStatus();
 
         _dayButtons.Clear();
@@ -412,6 +415,9 @@ public sealed partial class TradeCalendarView : UserControl
         var total = trades.Sum(trade => trade.NetRubles);
         DayTotal.Text = Format(total);
         DayTotal.Foreground = ResultBrush(total);
+        DayCommission.IsVisible = _report is not null;
+        DayCommission.Text = $"Комиссия: {Format(trades.Sum(trade => trade.CommissionRubles)).TrimStart('+')}";
+        ToolTip.SetTip(DayCommission, $"{DayCommission.Text}. За позиции, полностью закрытые в этот день.");
 
         foreach (var trade in trades)
         {

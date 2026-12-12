@@ -9,7 +9,7 @@ internal sealed record TradeExecution(
     string Instrument, string OperationId, string TradeId, DateTimeOffset Time, int Side, decimal Quantity,
     PortfolioAmount Price, PortfolioAmount[] Fees, decimal? PaymentPointValue);
 
-internal sealed record ClosedTrade(DateOnly Day, string Ticker, decimal NetRubles);
+internal sealed record ClosedTrade(DateOnly Day, string Ticker, decimal NetRubles, decimal CommissionRubles);
 
 internal sealed class TradeMonth(IEnumerable<ClosedTrade> trades)
 {

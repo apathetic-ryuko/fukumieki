@@ -176,7 +176,7 @@ internal sealed partial class TBankPortfolio
                     : await CalendarExchangeRates.RublesPerUnitAsync(fee.Key, day, cancellation).ConfigureAwait(false);
                 costs += fee.Sum(value => value.Value) * rate;
             }
-            deals.Add(new ClosedTrade(day, ticker, gross - costs));
+            deals.Add(new ClosedTrade(day, ticker, gross - costs, costs));
         }
 
         return new TradeMonth(deals);

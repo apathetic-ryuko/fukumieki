@@ -156,6 +156,8 @@
                                                        Text="Справочная оценка: 13% от положительного итога месяца.&#10;&#10;Для доходов резидентов РФ от операций с ценными бумагами за 2026 год действуют ставки 13% и 15%. С 2027 года применяется пятиступенчатая шкала: 13%, 15%, 18%, 20% и 22%. Фактический налог зависит от годовой налоговой базы." />
                                         </ToolTip.Tip>
                                     </TextBlock>
+                                    <TextBlock x:Name="MonthCommission" Classes="calendarCaption" HorizontalAlignment="Right"
+                                               TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                         </Border>
                     </Grid>
@@ -181,6 +183,8 @@
                                                    AutomationProperties.LiveSetting="Polite" />
                                         <TextBlock x:Name="DayTotal" FontWeight="SemiBold" FontSize="22" LineHeight="28" TextWrapping="Wrap"
                                                    AutomationProperties.LiveSetting="Polite" />
+                                        <TextBlock x:Name="DayCommission" Classes="calendarCaption" IsVisible="False"
+                                                   TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
                                         <TextBlock x:Name="DayStatus" Classes="calendarCaption" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <Grid Grid.Row="1">
