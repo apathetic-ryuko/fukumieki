@@ -14,6 +14,21 @@ dotnet run --project Fukumieki.Desktop.csproj
 
 Для сборки без запуска используйте `dotnet build Fukumieki.Desktop.csproj`. Стартовый размер окна задан свойствами `Width` и `Height` в [разметке главного окна](PortfolioWindow.axaml).
 
+## ZIP для тестировщиков и релизов
+
+Укажите версию в свойстве `Version` в [Fukumieki.Desktop.csproj](Fukumieki.Desktop.csproj). Затем из корня проекта запустите в PowerShell:
+
+```powershell
+.\scripts\package-release.ps1
+```
+
+Скрипт читает версию через MSBuild и создаёт в `bin/releases/` два архива для Windows x64:
+
+- `Fukumieki-0.1.0-win-x64.zip` включает рантайм .NET.
+- `Fukumieki-0.1.0-win-x64-dotnet10-required.zip` требует установленный .NET Runtime 10 x64.
+
+Распакуйте архив целиком и запустите `Fukumieki.Desktop.exe`. При повторном запуске скрипта архивы с тем же номером версии обновляются.
+
 ## Портфель
 
 - До подключения доступен демопортфель с примером позиции SBER. Для подключения нажмите **«Добавить API-токен»**, введите токен с правами на чтение и задайте PIN из четырёх цифр. [Настройки API Т‑Инвестиций](https://www.tbank.ru/invest/settings/api/)
