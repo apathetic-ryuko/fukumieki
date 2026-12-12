@@ -280,8 +280,8 @@ public sealed partial class TradeCalendarView : UserControl
         decimal? total = totals?.Values.Sum();
         MonthTotal.Text = Format(total);
         MonthTotal.Foreground = ResultBrush(total);
-        var tax = total is { } result ? -Math.Max(0m, result) * ReferenceTaxRate : (decimal?)null;
-        MonthTax.Text = $"Налог 13%: {Format(tax)}";
+        var tax = total is { } result ? Math.Max(0m, result) * ReferenceTaxRate : (decimal?)null;
+        MonthTax.Text = $"Налог 13%: {Format(tax).TrimStart('+')}";
         UpdateStatus();
 
         _dayButtons.Clear();

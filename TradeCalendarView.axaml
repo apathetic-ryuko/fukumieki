@@ -186,6 +186,14 @@
                                     <Grid Grid.Row="1">
                                         <ScrollViewer x:Name="DayTradesScroll" HorizontalScrollBarVisibility="Disabled"
                                                       VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
+                                            <ScrollViewer.Resources>
+                                                <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#AA94B6" />
+                                                <SolidColorBrush x:Key="ScrollBarThumbBackgroundColor" Color="#AA94B6" />
+                                                <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#DDC6FC" />
+                                                <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#CAB0ED" />
+                                                <SolidColorBrush x:Key="ScrollBarTrackFill" Color="#493759" />
+                                                <SolidColorBrush x:Key="ScrollBarTrackFillPointerOver" Color="#493759" />
+                                            </ScrollViewer.Resources>
                                             <StackPanel x:Name="DayTrades" Margin="0,8,0,0" Spacing="8" />
                                         </ScrollViewer>
                                         <Panel x:Name="DayTradesFade" Height="22" VerticalAlignment="Bottom"
