@@ -8,6 +8,22 @@
             "args": ["build", "${workspaceFolder}/Fukumieki.Desktop.csproj"],
             "problemMatcher": "$msCompile",
             "group": { "kind": "build", "isDefault": true }
+        },
+        {
+            "label": "build desktop (Release)",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["build", "${workspaceFolder}/Fukumieki.Desktop.csproj", "-c", "Release"],
+            "problemMatcher": "$msCompile",
+            "group": "build"
+        },
+        {
+            "label": "package desktop (Release ZIPs)",
+            "type": "process",
+            "command": "pwsh.exe",
+            "args": ["-NoProfile", "-File", "${workspaceFolder}/scripts/package-release.ps1"],
+            "problemMatcher": "$msCompile",
+            "group": "build"
         }
     ]
 }

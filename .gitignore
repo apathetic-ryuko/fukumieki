@@ -1,5 +1,6 @@
 bin/
 obj/
+/local-checks/
 settings.json
 settings.json.*.tmp
 api-token.key

@@ -6,6 +6,7 @@
     <Version>0.1.1</Version>
     <ApplicationIcon>Assets/fukumieki-candlesticks.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
+    <DefaultItemExcludes>$(DefaultItemExcludes);local-checks/**;tests/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,5 +14,6 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
     <AvaloniaResource Include="Assets/**" />
     <PackageReference Include="Tinkoff.InvestApi" Version="0.6.25" />
+    <InternalsVisibleTo Include="Fukumieki.Tests" />
   </ItemGroup>
 </Project>
