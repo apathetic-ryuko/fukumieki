@@ -3,7 +3,7 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>fukumieki</AssemblyName>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <ApplicationIcon>Assets/fukumieki-candlesticks.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <DefaultItemExcludes>$(DefaultItemExcludes);local-checks/**;tests/**</DefaultItemExcludes>
