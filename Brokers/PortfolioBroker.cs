@@ -20,14 +20,15 @@ internal sealed class BrokerCredentials(string? providerId, string token)
     public string Token { get; } = token;
 }
 
-internal sealed record BrokerProvider(string Id, string Name, Func<string, IPortfolioBroker> Connect)
+internal sealed record BrokerProvider(string Id, string Name, Func<string, LocalSettingsStore, IPortfolioBroker> Connect)
 {
     public string AccountKey(string accountId) => $"{Id}:{accountId}";
 }
 
 internal static class BrokerProviders
 {
-    public static readonly BrokerProvider Default = new("tbank", "Т‑Инвестиции", token => new TBankPortfolio(token));
+    public static readonly BrokerProvider Default = new("tbank", "Т‑Инвестиции",
+        (token, settings) => new TBankPortfolio(token, settings.CreateTradeHistoryCache()));
     private static readonly BrokerProvider[] Providers = [Default];
 
     public static BrokerProvider? Find(string? providerId) =>

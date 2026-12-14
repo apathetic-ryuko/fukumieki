@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <AssemblyName>fukumieki</AssemblyName>
     <TargetFramework>net10.0</TargetFramework>
     <Version>0.1.1</Version>
     <ApplicationIcon>Assets/fukumieki-candlesticks.ico</ApplicationIcon>

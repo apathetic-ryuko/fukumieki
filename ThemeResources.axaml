@@ -1,0 +1,83 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ResourceDictionary.ThemeDictionaries>
+            <ResourceDictionary x:Key="Light">
+                <SolidColorBrush x:Key="WindowBrush" Color="#FFF8F4" />
+                <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFCFA" />
+                <SolidColorBrush x:Key="TextBrush" Color="#2E2535" />
+                <SolidColorBrush x:Key="MutedBrush" Color="#675A6D" />
+                <SolidColorBrush x:Key="AccentBrush" Color="#68479A" />
+                <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+                <SolidColorBrush x:Key="AccentHoverBrush" Color="#5B3B8C" />
+                <SolidColorBrush x:Key="AccentPressedBrush" Color="#4D307B" />
+                <SolidColorBrush x:Key="SelectionBrush" Color="#EADFF8" />
+                <SolidColorBrush x:Key="SelectionPressedBrush" Color="#DECDF1" />
+                <SolidColorBrush x:Key="LineBrush" Color="#E6D9E3" />
+                <SolidColorBrush x:Key="OutlineBrush" Color="#8D7E94" />
+                <SolidColorBrush x:Key="SubtleBrush" Color="#F8F1FA" />
+                <SolidColorBrush x:Key="PositiveBrush" Color="#205443" />
+                <SolidColorBrush x:Key="NegativeBrush" Color="#872543" />
+                <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#D8F3E9" />
+                <SolidColorBrush x:Key="ErrorSurfaceBrush" Color="#FFE2E9" />
+                <SolidColorBrush x:Key="OrnamentBrush" Color="#872543" />
+                <SolidColorBrush x:Key="Gain1Brush" Color="#E7F3ED" />
+                <SolidColorBrush x:Key="Gain2Brush" Color="#D9EDE2" />
+                <SolidColorBrush x:Key="Gain3Brush" Color="#C6E5D5" />
+                <SolidColorBrush x:Key="Gain4Brush" Color="#B4DCC8" />
+                <SolidColorBrush x:Key="Gain5Brush" Color="#A4D3BB" />
+                <SolidColorBrush x:Key="Loss1Brush" Color="#FAEDF0" />
+                <SolidColorBrush x:Key="Loss2Brush" Color="#F7E0E7" />
+                <SolidColorBrush x:Key="Loss3Brush" Color="#F2D1DC" />
+                <SolidColorBrush x:Key="Loss4Brush" Color="#EDC1D0" />
+                <SolidColorBrush x:Key="Loss5Brush" Color="#E8B4C6" />
+                <LinearGradientBrush x:Key="HeaderGradient" StartPoint="0%,50%" EndPoint="100%,50%">
+                    <GradientStop Color="#FFF2EB" Offset="0" />
+                    <GradientStop Color="#F3E9FC" Offset="0.5" />
+                    <GradientStop Color="#DCEFFB" Offset="1" />
+                </LinearGradientBrush>
+                <LinearGradientBrush x:Key="DayTradesFadeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Color="#00FFFCFA" Offset="0" />
+                    <GradientStop Color="#F2FFFCFA" Offset="1" />
+                </LinearGradientBrush>
+            </ResourceDictionary>
+            <ResourceDictionary x:Key="Dark">
+                <SolidColorBrush x:Key="WindowBrush" Color="#241D2A" />
+                <SolidColorBrush x:Key="SurfaceBrush" Color="#2D2434" />
+                <SolidColorBrush x:Key="TextBrush" Color="#F7EFF8" />
+                <SolidColorBrush x:Key="MutedBrush" Color="#CBBBD0" />
+                <SolidColorBrush x:Key="AccentBrush" Color="#DDC6FC" />
+                <SolidColorBrush x:Key="OnAccentBrush" Color="#27183E" />
+                <SolidColorBrush x:Key="AccentHoverBrush" Color="#ECD9FF" />
+                <SolidColorBrush x:Key="AccentPressedBrush" Color="#CAB0ED" />
+                <SolidColorBrush x:Key="SelectionBrush" Color="#493759" />
+                <SolidColorBrush x:Key="SelectionPressedBrush" Color="#574265" />
+                <SolidColorBrush x:Key="LineBrush" Color="#51435A" />
+                <SolidColorBrush x:Key="OutlineBrush" Color="#AA94B6" />
+                <SolidColorBrush x:Key="SubtleBrush" Color="#352B3C" />
+                <SolidColorBrush x:Key="PositiveBrush" Color="#D5FFDF" />
+                <SolidColorBrush x:Key="NegativeBrush" Color="#FFDADD" />
+                <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#254338" />
+                <SolidColorBrush x:Key="ErrorSurfaceBrush" Color="#52303F" />
+                <SolidColorBrush x:Key="OrnamentBrush" Color="#F1A9C2" />
+                <SolidColorBrush x:Key="Gain1Brush" Color="#2E343B" />
+                <SolidColorBrush x:Key="Gain2Brush" Color="#2E4141" />
+                <SolidColorBrush x:Key="Gain3Brush" Color="#2F5248" />
+                <SolidColorBrush x:Key="Gain4Brush" Color="#306450" />
+                <SolidColorBrush x:Key="Gain5Brush" Color="#28684F" />
+                <SolidColorBrush x:Key="Loss1Brush" Color="#402A3A" />
+                <SolidColorBrush x:Key="Loss2Brush" Color="#52303F" />
+                <SolidColorBrush x:Key="Loss3Brush" Color="#673645" />
+                <SolidColorBrush x:Key="Loss4Brush" Color="#7E3D4B" />
+                <SolidColorBrush x:Key="Loss5Brush" Color="#8C3D4F" />
+                <LinearGradientBrush x:Key="HeaderGradient" StartPoint="0%,50%" EndPoint="100%,50%">
+                    <GradientStop Color="#4E303A" Offset="0" />
+                    <GradientStop Color="#493759" Offset="0.5" />
+                    <GradientStop Color="#2C3B51" Offset="1" />
+                </LinearGradientBrush>
+                <LinearGradientBrush x:Key="DayTradesFadeBrush" StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Color="#002D2434" Offset="0" />
+                    <GradientStop Color="#F22D2434" Offset="1" />
+                </LinearGradientBrush>
+            </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

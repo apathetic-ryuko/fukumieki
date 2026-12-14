@@ -11,16 +11,45 @@ namespace Fukumieki;
 
 internal sealed partial class TBankPortfolio
 {
-    private static readonly OperationType[] TradeOperationTypes =
+    private const string NeoAssetClassCode = "SPBDMFUT";
+    private const string NeoDailyFeeLabel = "Ежедневная комиссия за неоактив";
+    private static readonly OperationType[] TradeOrderTypes =
         [OperationType.Buy, OperationType.BuyMargin, OperationType.BuyCard,
-         OperationType.Sell, OperationType.SellMargin, OperationType.SellCard, OperationType.BrokerFee];
+         OperationType.Sell, OperationType.SellMargin, OperationType.SellCard];
+    private static readonly Dictionary<OperationType, string> CalendarCashLabels = new()
+    {
+        [OperationType.MarginFee] = "Маржинальное кредитование",
+        [OperationType.Funding] = "Фандинг",
+        [OperationType.Dividend] = "Дивиденды",
+        [OperationType.Coupon] = "Купоны"
+    };
+    private static readonly OperationType[] CashFeeCandidates =
+        [OperationType.BrokerFee, OperationType.ServiceFee, OperationType.OtherFee,
+         OperationType.Overnight, OperationType.OverCom, OperationType.Other];
+    private static readonly HashSet<OperationType> CalendarOperationTypes =
+        [.. TradeOrderTypes, .. CashFeeCandidates, .. CalendarCashLabels.Keys];
     private static readonly SemaphoreSlim HistoryGate = new(1);
     private static readonly Dictionary<string, TradeHistory> TradeHistories = new(StringComparer.Ordinal);
 
+    private readonly TBankTradeHistoryCache _tradeHistoryCache;
+
+    internal static void ClearTradeHistory(TBankTradeHistoryCache cache)
+    {
+        HistoryGate.Wait();
+        try
+        {
+            TradeHistories.Clear();
+            cache.Clear();
+        }
+        finally
+        {
+            HistoryGate.Release();
+        }
+    }
+
     private sealed class TradeHistory
     {
-        public DateOnly? LastMonth { get; set; }
-        public OperationItem[] Operations { get; set; } = [];
+        public TBankTradeHistoryCache.Snapshot? Snapshot { get; set; }
         public Dictionary<DateOnly, TradeMonth> Months { get; } = new();
         public Dictionary<string, (decimal RublesPerPoint, decimal? RublesPerNeoDollar)> Futures { get; } = new(StringComparer.Ordinal);
     }
@@ -38,32 +67,53 @@ internal sealed partial class TBankPortfolio
 
             if (!refresh && history.Months.TryGetValue(month, out var cached)) return cached;
 
-            var now = DateTimeOffset.UtcNow;
-            var end = month.AddMonths(1);
-            // Older accounts may be missing OpenedDate in the broker's response.
-            var start = history.LastMonth?.AddMonths(1) ?? TradeCalendar.MonthStart(account.OpenedDay ?? new DateOnly(2000, 1, 1));
-            if (start < end)
+            var now = _clock.GetUtcNow();
+            var today = TradeCalendar.MoscowDate(now);
+            var currentMonth = TradeCalendar.MonthStart(today);
+            var accountStart = TradeCalendar.EarliestMonth(account);
+            var snapshot = history.Snapshot;
+            DateOnly? syncStart = null;
+            if (snapshot is null || month > TradeCalendar.MonthStart(TradeCalendar.MoscowDate(snapshot.SavedThrough)))
             {
-                var additions = await FetchTradeOperationsAsync(account.Id, start, end, now, cancellation).ConfigureAwait(false);
-                history.Operations = [.. history.Operations, .. additions];
-                history.LastMonth = month;
+                snapshot ??= _tradeHistoryCache.Read(account.Id);
+                syncStart = accountStart;
+                if (snapshot is { } saved && saved.FirstDay <= accountStart && saved.SavedThrough <= now)
+                {
+                    var overlap = TradeCalendar.MoscowDate(saved.SavedThrough).AddDays(-1);
+                    syncStart = overlap > saved.FirstDay ? overlap : saved.FirstDay;
+                }
+                else
+                {
+                    snapshot = null;
+                }
+
+                var first = syncStart.Value;
+                var additions = await FetchTradeOperationsAsync(account.Id, first, today.AddDays(1), now, cancellation)
+                    .ConfigureAwait(false);
+                OperationItem[] operations = snapshot is not null
+                    ? [.. snapshot.Operations.Where(row => OperationDay(row) < first), .. additions]
+                    : [.. additions];
+                snapshot = new TBankTradeHistoryCache.Snapshot(snapshot?.FirstDay ?? first, now, operations);
+                cancellation.ThrowIfCancellationRequested();
+                SaveTradeHistory(account.Id, history, snapshot);
             }
 
-            var operations = history.Operations;
-            if (refresh && start >= end)
+            var end = month.AddMonths(1);
+            if (refresh && (syncStart is null || month < syncStart))
             {
                 var replacement = await FetchTradeOperationsAsync(account.Id, month, end, now, cancellation).ConfigureAwait(false);
-                operations = [.. operations.Where(row => OperationDay(row) < month || OperationDay(row) >= end), .. replacement];
+                var operations = snapshot.Operations.Where(row => OperationDay(row) < month || OperationDay(row) >= end);
+                var lastSavedDay = TradeCalendar.MoscowDate(snapshot.SavedThrough);
+                var savedThrough = month == currentMonth && month <= lastSavedDay.AddDays(1)
+                    ? now
+                    : snapshot.SavedThrough;
+                snapshot = snapshot with { SavedThrough = savedThrough, Operations = [.. operations, .. replacement] };
+                cancellation.ThrowIfCancellationRequested();
+                SaveTradeHistory(account.Id, history, snapshot);
             }
 
-            var report = await BuildTradeMonthAsync(operations, history, month, end, cancellation).ConfigureAwait(false);
+            var report = await BuildTradeMonthAsync(snapshot.Operations, history, month, end, cancellation).ConfigureAwait(false);
             cancellation.ThrowIfCancellationRequested();
-            if (refresh)
-            {
-                history.Operations = operations;
-                // A revised commission can belong to a position from an earlier month.
-                history.Months.Clear();
-            }
             history.Months[month] = report;
             return report;
         }
@@ -76,6 +126,14 @@ internal sealed partial class TBankPortfolio
         {
             HistoryGate.Release();
         }
+    }
+
+    private void SaveTradeHistory(string account, TradeHistory history, TBankTradeHistoryCache.Snapshot snapshot)
+    {
+        history.Snapshot = snapshot;
+        // A revised commission can belong to a position from an earlier month.
+        history.Months.Clear();
+        _tradeHistoryCache.Save(account, snapshot);
     }
 
     private async Task<List<OperationItem>> FetchTradeOperationsAsync(
@@ -96,17 +154,16 @@ internal sealed partial class TBankPortfolio
                 AccountId = account,
                 From = Timestamp.FromDateTimeOffset(from),
                 To = Timestamp.FromDateTimeOffset(to),
-                State = OperationState.Executed,
-                Limit = 1000,
-                WithoutOvernights = true
+                Limit = 1000
             };
-            request.OperationTypes.AddRange(TradeOperationTypes);
             var cursors = new HashSet<string>(StringComparer.Ordinal);
             while (true)
             {
-                var page = await _client.Operations.GetOperationsByCursorAsync(request,
+                var page = await _operations.GetOperationsByCursorAsync(request,
                     deadline: Deadline(), cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
-                operations.AddRange(page.Items.Where(row => OperationDay(row) >= start && OperationDay(row) < next));
+                // The broker's request filters can omit posted funding and Neo asset fees.
+                operations.AddRange(page.Items.Where(row => row.State == OperationState.Executed &&
+                    CalendarOperationTypes.Contains(row.Type) && OperationDay(row) >= start && OperationDay(row) < next));
                 if (!page.HasNext) break;
                 if (page.NextCursor.Length == 0 || !cursors.Add(page.NextCursor))
                 {
@@ -123,29 +180,30 @@ internal sealed partial class TBankPortfolio
     private async Task<TradeMonth> BuildTradeMonthAsync(OperationItem[] operations, TradeHistory history,
         DateOnly start, DateOnly end, CancellationToken cancellation)
     {
-        var unique = operations.DistinctBy(item => item.Id.Length > 0 ? item.Id : item.Cursor).ToArray();
-        var fees = unique.Where(row => row.Type == OperationType.BrokerFee && row.ParentOperationId.Length > 0)
-            .ToLookup(row => row.ParentOperationId);
-        var orders = unique.Where(row => row.Type != OperationType.BrokerFee && OperationDay(row) < end).ToArray();
+        var knownOperations = new HashSet<(OperationType Type, string Key)>();
+        var unique = operations.Where(item =>
+            First(item.Id, item.Cursor) is not { } key || knownOperations.Add((item.Type, key))).ToArray();
+        var ledgerRows = unique.Select(row => (Row: row, CashLabel: CalendarCashLabel(row))).ToArray();
+        var fees = ledgerRows.Where(item => item.CashLabel is null &&
+                item.Row.Type == OperationType.BrokerFee && item.Row.ParentOperationId.Length > 0)
+            .ToLookup(item => item.Row.ParentOperationId, item => item.Row);
+        var orders = unique.Where(row => TradeOrderTypes.Contains(row.Type)).ToArray();
         var byInstrument = orders.ToLookup(TradeInstrument);
-        var deals = new List<ClosedTrade>();
-        foreach (var cycle in TradeCalendar.ClosedCycles(orders.SelectMany(row => Executions(row, fees[row.Id]))))
+        var executions = orders.SelectMany(row => Executions(row, fees[row.Id]))
+            .Where(execution => TradeCalendar.MoscowDate(execution.Time) < end);
+        var realized = new List<(string Instrument, string Order, ClosedTrade Result)>();
+        foreach (var part in TradeCalendar.Realizations(executions))
         {
             cancellation.ThrowIfCancellationRequested();
-            var closing = cycle[^1];
+            var closing = part.Closing;
             var day = TradeCalendar.MoscowDate(closing.Time);
-            if (day < start || day >= end) continue;
+            if (day < start) continue;
 
-            var operation = byInstrument[closing.Instrument].Last(row => row.Id == closing.OperationId);
+            var operation = byInstrument[closing.Instrument].Last(row => OperationKey(row) == closing.OperationId);
             var ticker = First(operation.Ticker, operation.Figi, operation.Name, closing.Instrument)!;
             var currency = closing.Price.Unit;
-            if (cycle.Any(row => !string.Equals(row.Price.Unit, currency, StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new TradeCalendarException($"Валюта цены изменилась внутри позиции {ticker}.");
-            }
-
-            var gross = -cycle.Sum(row => row.Side * row.Quantity * row.Price.Value);
-            var isNeo = operation.ClassCode.Equals("SPBDMFUT", StringComparison.OrdinalIgnoreCase);
+            var gross = part.Gross;
+            var isNeo = operation.ClassCode.Equals(NeoAssetClassCode, StringComparison.OrdinalIgnoreCase);
             var isFuture = isNeo || operation.InstrumentKind == InstrumentType.Futures ||
                 operation.InstrumentType.ToLowerInvariant() is "future" or "futures" || currency == "pt.";
             decimal? neoRate = null;
@@ -154,7 +212,7 @@ internal sealed partial class TBankPortfolio
                 if (operation.ClassCode.Length == 0)
                 {
                     var instrument = await FindTradeInstrumentAsync(operation, closing.Instrument, cancellation).ConfigureAwait(false);
-                    isNeo = string.Equals(instrument?.ClassCode, "SPBDMFUT", StringComparison.OrdinalIgnoreCase);
+                    isNeo = string.Equals(instrument?.ClassCode, NeoAssetClassCode, StringComparison.OrdinalIgnoreCase);
                     ticker = First(operation.Ticker, instrument?.Ticker, ticker)!;
                 }
 
@@ -169,17 +227,66 @@ internal sealed partial class TBankPortfolio
             }
 
             var costs = 0m;
-            foreach (var fee in cycle.SelectMany(row => row.Fees).GroupBy(fee => fee.Unit, StringComparer.OrdinalIgnoreCase))
+            foreach (var fee in part.Fees.GroupBy(fee => fee.Unit, StringComparer.OrdinalIgnoreCase))
             {
                 var rate = fee.Key.Equals("usd", StringComparison.OrdinalIgnoreCase) && neoRate.HasValue
                     ? neoRate.Value
                     : await CalendarExchangeRates.RublesPerUnitAsync(fee.Key, day, cancellation).ConfigureAwait(false);
                 costs += fee.Sum(value => value.Value) * rate;
             }
-            deals.Add(new ClosedTrade(day, ticker, gross - costs, costs));
+            realized.Add((closing.Instrument, First(closing.OperationId, closing.TradeId)!,
+                new ClosedTrade(day, ticker, gross - costs, costs)));
         }
 
-        return new TradeMonth(deals);
+        var deals = realized.GroupBy(row => (row.Instrument, row.Order, row.Result.Day))
+            .Select(group => group.First().Result with
+            {
+                NetRubles = group.Sum(row => row.Result.NetRubles),
+                CommissionRubles = group.Sum(row => row.Result.CommissionRubles)
+            });
+        var cashOperations = new List<CalendarCashOperation>();
+        var cashRows = ledgerRows.Where(item => item.CashLabel is not null)
+            .Select(item => (item.Row, CashLabel: item.CashLabel!, Day: OperationDay(item.Row)))
+            .Where(item => item.Day >= start && item.Day < end)
+            .OrderBy(item => item.Row.Date);
+        foreach (var (operation, label, day) in cashRows)
+        {
+            var payment = operation.Payment;
+            var amount = RawMoney(payment);
+            if (amount == 0 && label == NeoDailyFeeLabel && operation.Commission is { } fee)
+            {
+                payment = fee;
+                amount = -Math.Abs(RawMoney(fee));
+            }
+            if (amount == 0) continue;
+
+            cancellation.ThrowIfCancellationRequested();
+            var currency = First(payment?.Currency, "rub")!;
+            var rubles = amount * await CalendarExchangeRates.RublesPerUnitAsync(currency, day, cancellation).ConfigureAwait(false);
+            var instrument = First(operation.Ticker, operation.Figi);
+            cashOperations.Add(new CalendarCashOperation(day, instrument is null ? label : $"{label} · {instrument}", rubles));
+        }
+
+        return new TradeMonth(deals, cashOperations);
+    }
+
+    private static string? CalendarCashLabel(OperationItem operation)
+    {
+        if (CalendarCashLabels.TryGetValue(operation.Type, out var label)) return label;
+        if (!CashFeeCandidates.Contains(operation.Type)) return null;
+
+        var text = $"{operation.Name} {operation.Description}";
+        if (text.Contains("фандинг", StringComparison.OrdinalIgnoreCase)) return CalendarCashLabels[OperationType.Funding];
+
+        var hasNeoAsset = operation.ClassCode.Equals(NeoAssetClassCode, StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("неоактив", StringComparison.OrdinalIgnoreCase) ||
+            operation.Ticker.Contains("NEO", StringComparison.OrdinalIgnoreCase);
+        var hasDailyCharge = text.Contains("комисси", StringComparison.OrdinalIgnoreCase) &&
+            (text.Contains("ежедневн", StringComparison.OrdinalIgnoreCase) ||
+             text.Contains("перенос", StringComparison.OrdinalIgnoreCase));
+        var isNeoCarryFee = operation.Type is OperationType.OtherFee or OperationType.OverCom &&
+            (RawMoney(operation.Payment) < 0 || RawMoney(operation.Commission) != 0);
+        return hasNeoAsset && (hasDailyCharge || isNeoCarryFee) ? NeoDailyFeeLabel : null;
     }
 
     private async Task<Instrument?> FindTradeInstrumentAsync(OperationItem operation, string key, CancellationToken cancellation)
@@ -286,7 +393,8 @@ internal sealed partial class TBankPortfolio
                 }
             }
 
-            yield return new TradeExecution(key, order.Id, First(trade.Num, $"{order.Id}:{index:D8}")!,
+            var operationId = OperationKey(order);
+            yield return new TradeExecution(key, operationId, First(trade.Num, $"{operationId}:{index:D8}")!,
                 (trade.Date ?? order.Date).ToDateTimeOffset(), side, trade.Quantity,
                 new PortfolioAmount(RawMoney(trade.Price), First(trade.Price.Currency, order.Price?.Currency) ?? ""),
                 costs, paymentPoint);
@@ -297,6 +405,7 @@ internal sealed partial class TBankPortfolio
         ? new PortfolioAmount(Math.Abs(cost), First(value?.Currency) ?? "rub") : null;
 
     private static string TradeInstrument(OperationItem row) => First(row.InstrumentUid, row.Figi, row.PositionUid) ?? "";
+    private static string OperationKey(OperationItem row) => First(row.Id, row.Cursor) ?? "";
     private static DateOnly OperationDay(OperationItem row) =>
         TradeCalendar.MoscowDate(row.Date?.ToDateTimeOffset() ?? DateTimeOffset.UnixEpoch);
     private static decimal RawMoney(MoneyValue? money) => money is null ? 0m : money.Units + money.Nano / 1_000_000_000m;

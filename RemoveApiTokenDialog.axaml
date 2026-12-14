@@ -6,10 +6,12 @@
         Width="432" SizeToContent="Height" CanResize="False"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
     <Border Margin="16" Padding="24" CornerRadius="16"
-            BorderThickness="1" BorderBrush="{StaticResource PortfolioLineBrush}"
-            Background="{StaticResource PortfolioSurfaceBrush}">
+            BorderThickness="1" BorderBrush="{DynamicResource LineBrush}"
+            Background="{DynamicResource SurfaceBrush}">
         <StackPanel Spacing="16">
             <TextBlock Classes="portfolioSection" Text="Вы действительно хотите удалить токен?" TextWrapping="Wrap" />
+            <TextBlock Classes="portfolioCaption" Text="Сохранённая история сделок тоже будет удалена."
+                       TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                 <Button x:Name="CancelButton" Classes="portfolioButton" Content="Отмена"
                         IsCancel="True" IsDefault="True" Click="Cancel" />

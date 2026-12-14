@@ -16,10 +16,20 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
 {
     private readonly ServiceProvider _services;
     private readonly InvestApiClient _client;
+    private readonly OperationsService.OperationsServiceClient _operations;
+    private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<string, Instrument> _instruments = new(StringComparer.Ordinal);
 
-    public TBankPortfolio(string token)
+    public TBankPortfolio(string token, TBankTradeHistoryCache tradeHistoryCache)
+        : this(token, tradeHistoryCache, TimeProvider.System, null)
     {
+    }
+
+    internal TBankPortfolio(string token, TBankTradeHistoryCache tradeHistoryCache, TimeProvider clock,
+        OperationsService.OperationsServiceClient? operations)
+    {
+        _tradeHistoryCache = tradeHistoryCache;
+        _clock = clock;
         _services = new ServiceCollection()
             .AddInvestApiClient((_, settings) =>
             {
@@ -28,6 +38,7 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
             })
             .BuildServiceProvider();
         _client = _services.GetRequiredService<InvestApiClient>();
+        _operations = operations ?? _client.Operations;
     }
 
     public void Dispose() => _services.Dispose();

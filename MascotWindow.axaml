@@ -12,7 +12,7 @@
         Background="Transparent"
         Opened="PlaceInScreenCorner"
         KeyDown="CloseOnEscape">
-    <Image Source="avares://Fukumieki.Desktop/Assets/mascot.png"
+    <Image Source="avares://fukumieki/Assets/mascot.png"
            Stretch="Uniform"
            PointerPressed="StartDragging">
         <Image.ContextMenu>

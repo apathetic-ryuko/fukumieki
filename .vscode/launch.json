@@ -6,7 +6,7 @@
             "type": "coreclr",
             "request": "launch",
             "preLaunchTask": "build desktop",
-            "program": "${workspaceFolder}/bin/Debug/net10.0/Fukumieki.Desktop.dll",
+            "program": "${workspaceFolder}/bin/Debug/net10.0/fukumieki.dll",
             "cwd": "${workspaceFolder}"
         }
     ]

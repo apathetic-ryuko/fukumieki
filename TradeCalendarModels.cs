@@ -11,9 +11,25 @@ internal sealed record TradeExecution(
 
 internal sealed record ClosedTrade(DateOnly Day, string Ticker, decimal NetRubles, decimal CommissionRubles);
 
-internal sealed class TradeMonth(IEnumerable<ClosedTrade> trades)
+internal sealed record TradeRealization(TradeExecution Closing, decimal Gross, PortfolioAmount[] Fees);
+
+internal sealed record CalendarCashOperation(DateOnly Day, string Label, decimal NetRubles);
+
+internal sealed class TradeMonth
 {
-    public ILookup<DateOnly, ClosedTrade> Days { get; } = trades.ToLookup(trade => trade.Day);
+    public TradeMonth(IEnumerable<ClosedTrade> trades, IEnumerable<CalendarCashOperation> cashOperations)
+    {
+        Days = trades.ToLookup(trade => trade.Day);
+        CashOperations = cashOperations.ToLookup(operation => operation.Day);
+        Totals = Days.Select(day => (Day: day.Key, Net: day.Sum(trade => trade.NetRubles)))
+            .Concat(CashOperations.Select(day => (Day: day.Key, Net: day.Sum(operation => operation.NetRubles))))
+            .GroupBy(entry => entry.Day)
+            .ToDictionary(day => day.Key, day => day.Sum(entry => entry.Net));
+    }
+
+    public ILookup<DateOnly, ClosedTrade> Days { get; }
+    public ILookup<DateOnly, CalendarCashOperation> CashOperations { get; }
+    public IReadOnlyDictionary<DateOnly, decimal> Totals { get; }
 }
 
 internal enum CalendarAmountStyle { Full, Compact, Week }
@@ -25,39 +41,85 @@ internal static class TradeCalendar
     public static DateTimeOffset MoscowTime(DateTimeOffset time) => time.ToOffset(MoscowOffset);
     public static DateOnly MoscowDate(DateTimeOffset time) => DateOnly.FromDateTime(MoscowTime(time).DateTime);
     public static DateOnly MonthStart(DateOnly day) => new(day.Year, day.Month, 1);
+    internal static DateOnly EarliestMonth(PortfolioAccount account) =>
+        MonthStart(account.OpenedDay ?? new DateOnly(2000, 1, 1));
     public static DateTimeOffset Midnight(DateOnly day) => new(day.ToDateTime(TimeOnly.MinValue), MoscowOffset);
 
-    public static IEnumerable<List<TradeExecution>> ClosedCycles(IEnumerable<TradeExecution> executions)
+    public static IEnumerable<TradeRealization> Realizations(IEnumerable<TradeExecution> executions)
     {
-        var open = new Dictionary<string, (decimal Balance, List<TradeExecution> Rows)>(StringComparer.Ordinal);
+        var open = new Dictionary<string, OpenPosition>(StringComparer.Ordinal);
         foreach (var execution in executions.OrderBy(row => row.Time)
                      .ThenBy(row => row.OperationId, StringComparer.Ordinal).ThenBy(row => row.TradeId, StringComparer.Ordinal))
         {
-            if (!open.TryGetValue(execution.Instrument, out var cycle))
+            if (!open.TryGetValue(execution.Instrument, out var position))
             {
-                open.Add(execution.Instrument, (execution.Side * execution.Quantity, [execution]));
+                open.Add(execution.Instrument, new OpenPosition(execution));
                 continue;
             }
 
-            var delta = execution.Side * execution.Quantity;
-            var balance = cycle.Balance + delta;
-            if (balance != 0 && Math.Sign(balance) == Math.Sign(cycle.Balance))
+            if (!string.Equals(position.Currency, execution.Price.Unit, StringComparison.OrdinalIgnoreCase))
             {
-                cycle.Rows.Add(execution);
-                open[execution.Instrument] = (balance, cycle.Rows);
+                throw new TradeCalendarException($"Валюта цены изменилась внутри позиции {execution.Instrument}.");
+            }
+            if (execution.Side == position.Side)
+            {
+                position.Add(execution);
                 continue;
             }
 
-            var closing = balance == 0 ? execution : Portion(execution, Math.Abs(cycle.Balance));
-            cycle.Rows.Add(closing);
-            open.Remove(execution.Instrument);
-            if (balance != 0)
+            var closing = execution.Quantity <= position.Quantity ? execution : Portion(execution, position.Quantity);
+            var result = position.Close(closing);
+            if (position.Quantity == 0) open.Remove(execution.Instrument);
+            if (closing.Quantity < execution.Quantity)
             {
-                var fees = execution.Fees.Select((fee, index) => fee with { Value = fee.Value - closing.Fees[index].Value });
-                open.Add(execution.Instrument, (balance, [execution with { Quantity = Math.Abs(balance), Fees = fees.ToArray() }]));
+                open.Add(execution.Instrument, new OpenPosition(Remainder(execution, closing)));
             }
 
-            yield return cycle.Rows;
+            yield return result;
+        }
+    }
+
+    private sealed class OpenPosition
+    {
+        private readonly LinkedList<TradeExecution> _lots = new();
+
+        public OpenPosition(TradeExecution first)
+        {
+            Side = first.Side;
+            Currency = first.Price.Unit;
+            Add(first);
+        }
+
+        public int Side { get; }
+        public string Currency { get; }
+        public decimal Quantity { get; private set; }
+
+        public void Add(TradeExecution execution)
+        {
+            _lots.AddLast(execution);
+            Quantity += execution.Quantity;
+        }
+
+        public TradeRealization Close(TradeExecution closing)
+        {
+            var remainingQuantity = closing.Quantity;
+            var openingValue = 0m;
+            var fees = new List<PortfolioAmount>(closing.Fees);
+            while (remainingQuantity > 0)
+            {
+                var first = _lots.First!;
+                var lot = first.Value;
+                var opened = remainingQuantity < lot.Quantity ? Portion(lot, remainingQuantity) : lot;
+                openingValue += opened.Quantity * opened.Price.Value;
+                fees.AddRange(opened.Fees);
+                remainingQuantity -= opened.Quantity;
+                if (opened.Quantity == lot.Quantity) _lots.RemoveFirst();
+                else first.Value = Remainder(lot, opened);
+            }
+
+            Quantity -= closing.Quantity;
+            var gross = Side * (closing.Quantity * closing.Price.Value - openingValue);
+            return new TradeRealization(closing, gross, fees.ToArray());
         }
     }
 
@@ -65,6 +127,12 @@ internal static class TradeCalendar
     {
         Quantity = quantity,
         Fees = execution.Fees.Select(fee => fee with { Value = fee.Value * (quantity / execution.Quantity) }).ToArray()
+    };
+
+    private static TradeExecution Remainder(TradeExecution execution, TradeExecution portion) => execution with
+    {
+        Quantity = execution.Quantity - portion.Quantity,
+        Fees = execution.Fees.Select((fee, index) => fee with { Value = fee.Value - portion.Fees[index].Value }).ToArray()
     };
 
     public static string Format(decimal amount, string unit, CalendarAmountStyle style)

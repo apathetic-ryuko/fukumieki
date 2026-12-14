@@ -9,6 +9,7 @@ namespace Fukumieki;
 
 internal sealed class LocalSettingsStore(string path)
 {
+    internal const bool DefaultUseDarkTheme = true;
     private const int InstallationKeySize = 32;
     private readonly string _keyPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "keys", "api-token.key");
 
@@ -24,10 +25,10 @@ internal sealed class LocalSettingsStore(string path)
     {
     }
 
-    public (string? ActiveAccountId, bool HasApiToken) ReadPreferences()
+    public (string? ActiveAccountId, bool HasApiToken, bool UseDarkTheme) ReadPreferences()
     {
         var settings = Read();
-        return (settings.ActiveAccountId, settings.EncryptedApiToken is not null);
+        return (settings.ActiveAccountId, settings.EncryptedApiToken is not null, settings.UseDarkTheme);
     }
 
     public BrokerCredentials ReadBrokerCredentials(string pin)
@@ -47,11 +48,21 @@ internal sealed class LocalSettingsStore(string path)
         }
     }
 
+    public void SaveTheme(bool useDarkTheme) =>
+        Update(settings => settings with { UseDarkTheme = useDarkTheme });
+
     public void SaveActiveAccount(string accountId) =>
         Update(settings => settings with { ActiveAccountId = accountId });
 
     public void RemoveApiToken() =>
-        Update(settings => settings with { EncryptedApiToken = null, ApiTokenBrokerId = null });
+        Update(settings =>
+        {
+            TBankPortfolio.ClearTradeHistory(CreateTradeHistoryCache());
+            return settings with { EncryptedApiToken = null, ApiTokenBrokerId = null };
+        });
+
+    internal TBankTradeHistoryCache CreateTradeHistoryCache() =>
+        new(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "cache", "tbank-trades"));
 
     public void SaveApiToken(BrokerCredentials credentials, string pin)
     {
@@ -144,13 +155,9 @@ internal sealed class LocalSettingsStore(string path)
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             return JsonSerializer.Deserialize<Settings>(file, JsonOptions) ?? throw new JsonException();
         }
-        catch (FileNotFoundException)
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
-            return new Settings();
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return new Settings();
+            return new Settings(UseDarkTheme: DefaultUseDarkTheme);
         }
     }
 
@@ -181,7 +188,7 @@ internal sealed class LocalSettingsStore(string path)
         }
     }
 
-    private static void WriteAtomically(string destination, Action<FileStream> write)
+    internal static void WriteAtomically(string destination, Action<FileStream> write)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(destination))!);
         var temporaryPath = $"{destination}.{Guid.NewGuid():N}.tmp";
@@ -207,5 +214,6 @@ internal sealed class LocalSettingsStore(string path)
         }
     }
 
-    private sealed record Settings(string? ActiveAccountId = null, string? EncryptedApiToken = null, string? ApiTokenBrokerId = null);
+    private sealed record Settings(string? ActiveAccountId = null, string? EncryptedApiToken = null, string? ApiTokenBrokerId = null,
+        bool UseDarkTheme = false);
 }

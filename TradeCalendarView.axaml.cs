@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -8,6 +9,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 
 namespace Fukumieki;
 
@@ -22,17 +24,22 @@ public sealed partial class TradeCalendarView : UserControl
     private const double DetailsGap = 12;
     private const int MaxCalendarWeeks = 6;
     private const decimal ReferenceTaxRate = 0.13m;
-    private static readonly IBrush Positive = Brush.Parse("#D5FFDF");
-    private static readonly IBrush Negative = Brush.Parse("#FFDADD");
-    private static readonly IBrush Quiet = Brush.Parse("#352B3C");
-    private static readonly IBrush[] ProfitShades =
-        [Brush.Parse("#2E343B"), Brush.Parse("#2E4141"), Brush.Parse("#2F5248"), Brush.Parse("#306450"), Brush.Parse("#27785A")];
-    private static readonly IBrush[] LossShades =
-        [Brush.Parse("#402A3A"), Brush.Parse("#52303F"), Brush.Parse("#673645"), Brush.Parse("#7E3D4B"), Brush.Parse("#A24658")];
+    private const uint GetClientAreaAnimation = 0x1042;
+    private const int HeatLevels = 5;
+    private static readonly TimeSpan NavigationLoadingDelay = TimeSpan.FromMilliseconds(200);
 
-    private IBrush Ink => CalendarBrush("CalendarText");
-    private IBrush Muted => CalendarBrush("CalendarMuted");
-    private IBrush CalendarBrush(string key) => (IBrush)Resources[key]!;
+    private IBrush Ink => ThemeBrush("TextBrush");
+    private IBrush Muted => ThemeBrush("MutedBrush");
+    private IBrush Negative => ThemeBrush("NegativeBrush");
+
+    private IBrush ThemeBrush(string key)
+    {
+        var variant = ActualThemeVariant == ThemeVariant.Default
+            ? Application.Current!.ActualThemeVariant
+            : ActualThemeVariant;
+        Application.Current!.TryGetResource(key, variant, out var resource);
+        return (IBrush)resource!;
+    }
 
     private readonly Dictionary<DateOnly, Button> _dayButtons = new();
     private readonly List<Grid> _weekRows = new();
@@ -52,13 +59,13 @@ public sealed partial class TradeCalendarView : UserControl
     private UsdRate? _usdRate;
     private int _revision;
     private int? _pendingRevision;
+    private bool _showLoadingStatus = true;
     private string? _loadError;
     private string? _exchangeError;
 
     private static DateOnly Today => TradeCalendar.MoscowDate(DateTimeOffset.UtcNow);
     private DateOnly CurrentMonth => TradeCalendar.MonthStart(Today);
-    private DateOnly FirstMonth => _account?.OpenedDay is { } day
-        ? TradeCalendar.MonthStart(day) : new DateOnly(2000, 1, 1);
+    private DateOnly FirstMonth => _account is { } account ? TradeCalendar.EarliestMonth(account) : CurrentMonth;
     private bool CanLoad => _broker is not null && _account is not null;
     private bool IsLoading => _pendingRevision == _revision;
     private bool ShowWeekly => Weekly.IsChecked == true;
@@ -74,6 +81,7 @@ public sealed partial class TradeCalendarView : UserControl
         DayTradesScroll.ScrollChanged += (_, _) => UpdateDayTradesFade();
         SizeChanged += (_, e) => UpdateCompactLayout(e.NewSize.Height);
         LayoutUpdated += (_, _) => SizeTiles();
+        ActualThemeVariantChanged += (_, _) => RenderCalendar();
         RenderCalendar();
     }
 
@@ -111,10 +119,11 @@ public sealed partial class TradeCalendarView : UserControl
         var target = _month.AddMonths(step);
         if (!CanLoad || target < FirstMonth || target > CurrentMonth) return;
 
+        var delayLoadingStatus = !CalendarSpinner.IsVisible;
         _month = target;
         _selectedDay = target == CurrentMonth ? Today : target;
         ResetReport();
-        await LoadAsync();
+        await LoadAsync(delayLoadingStatus: delayLoadingStatus);
     }
 
     private void ResetReport()
@@ -125,24 +134,35 @@ public sealed partial class TradeCalendarView : UserControl
         RenderCalendar();
     }
 
-    private async Task LoadAsync(bool refresh = false)
+    private async Task LoadAsync(bool refresh = false, bool delayLoadingStatus = false)
     {
         if (_broker is not { } broker || _account is not { } account || IsLoading) return;
         var revision = _revision;
         var lifetime = _lifetime;
         _pendingRevision = revision;
         _loadError = null;
+        _showLoadingStatus = !delayLoadingStatus;
         UpdateStatus();
         try
         {
             var month = _month;
-            var report = await Task.Run(() => broker.GetTradeMonthAsync(account, month, refresh, lifetime), lifetime);
+            var load = Task.Run(() => broker.GetTradeMonthAsync(account, month, refresh, lifetime), lifetime);
+            if (delayLoadingStatus && !load.IsCompleted)
+            {
+                await Task.WhenAny(load, Task.Delay(NavigationLoadingDelay, lifetime));
+                if (!load.IsCompleted && revision == _revision && !lifetime.IsCancellationRequested)
+                {
+                    _showLoadingStatus = true;
+                    UpdateStatus();
+                }
+            }
+            var report = await load;
             if (revision == _revision && !lifetime.IsCancellationRequested)
             {
                 _report = report;
-                if (!refresh && _month != CurrentMonth && !report.Days.Contains(_selectedDay) && report.Days.Any())
+                if (!refresh && _month != CurrentMonth && !report.Totals.ContainsKey(_selectedDay) && report.Totals.Count > 0)
                 {
-                    _selectedDay = report.Days.Max(day => day.Key);
+                    _selectedDay = report.Totals.Keys.Max();
                 }
             }
         }
@@ -238,10 +258,13 @@ public sealed partial class TradeCalendarView : UserControl
                 ? "Подключите счёт, чтобы загрузить сделки."
                 : "Выберите брокерский счёт.";
         }
-        if (status is null && IsLoading) status = _report is null ? "Загружаем сделки…" : "Обновляем сделки…";
-        if (status is null && _report is { Days.Count: 0 }) status = "В этом месяце нет закрытых сделок.";
+        var showLoading = IsLoading && _showLoadingStatus;
+        if (status is null && showLoading) status = _report is null ? "Загружаем сделки…" : "Обновляем сделки…";
+        if (status is null && _report is { Totals.Count: 0 }) status = "В этом месяце нет учтённых операций.";
         CalendarStatus.Text = status;
-        CalendarStatus.IsVisible = status is not null;
+        CalendarStatusRow.IsVisible = status is not null;
+        CalendarSpinner.IsVisible = showLoading && _report is null;
+        CalendarSpinner.Classes.Set("spinning", CalendarSpinner.IsVisible && AnimationsEnabled());
         CalendarStatus.Foreground = _loadError is not null ? Negative : Muted;
 
         var exchange = _loadingUsd ? "Загружаем курс USD/RUB…" : _exchangeError ?? FormatUsdRate(_usdRate);
@@ -249,10 +272,17 @@ public sealed partial class TradeCalendarView : UserControl
         ExchangeStatus.IsVisible = exchange is not null;
         ExchangeStatus.Foreground = _exchangeError is not null ? Negative : Muted;
         var showBoth = status is not null && exchange is not null;
-        Grid.SetColumnSpan(CalendarStatus, showBoth ? 1 : 2);
+        Grid.SetColumnSpan(CalendarStatusRow, showBoth ? 1 : 2);
         Grid.SetColumn(ExchangeStatus, showBoth ? 1 : 0);
         Grid.SetColumnSpan(ExchangeStatus, showBoth ? 1 : 2);
     }
+
+    private static bool AnimationsEnabled() =>
+        !OperatingSystem.IsWindows() ||
+        SystemParametersInfo(GetClientAreaAnimation, 0, out var enabled, 0) == 0 || enabled != 0;
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    private static extern int SystemParametersInfo(uint action, uint parameter, out int value, uint flags);
 
     private void UpdateRefreshLabel()
     {
@@ -276,15 +306,17 @@ public sealed partial class TradeCalendarView : UserControl
     {
         var culture = PortfolioAmount.Russian;
         MonthLabel.Text = culture.TextInfo.ToTitleCase(_month.ToString("MMMM yyyy", culture));
-        var totals = _report?.Days.ToDictionary(group => group.Key, group => group.Sum(trade => trade.NetRubles));
+        var totals = _report?.Totals;
         decimal? total = totals?.Values.Sum();
         MonthTotal.Text = Format(total);
         MonthTotal.Foreground = ResultBrush(total);
-        var tax = total is { } result ? Math.Max(0m, result) * ReferenceTaxRate : (decimal?)null;
+        var trades = _report?.Days.SelectMany(day => day);
+        var tradeTotal = trades?.Sum(trade => trade.NetRubles);
+        var tax = tradeTotal is { } result ? Math.Max(0m, result) * ReferenceTaxRate : (decimal?)null;
         MonthTax.Text = $"Налог 13%: {Format(tax).TrimStart('+')}";
-        var commission = _report?.Days.SelectMany(day => day).Sum(trade => trade.CommissionRubles);
+        var commission = trades?.Sum(trade => trade.CommissionRubles);
         MonthCommission.Text = $"Комиссия: {Format(commission).TrimStart('+')}";
-        ToolTip.SetTip(MonthCommission, $"{MonthCommission.Text}. За позиции, полностью закрытые в этом месяце.");
+        ToolTip.SetTip(MonthCommission, $"{MonthCommission.Text}. За объём, закрытый в этом месяце.");
         UpdateStatus();
 
         _dayButtons.Clear();
@@ -301,7 +333,7 @@ public sealed partial class TradeCalendarView : UserControl
         }
         if (ShowWeekly)
         {
-            var caption = Text("За неделю", CalendarBrush("CalendarAccent"), 12);
+            var caption = Text("За неделю", ThemeBrush("AccentBrush"), 12);
             caption.HorizontalAlignment = HorizontalAlignment.Right;
             caption.Margin = new Thickness(0, 0, 8, 0);
             caption.FontWeight = FontWeight.SemiBold;
@@ -335,7 +367,7 @@ public sealed partial class TradeCalendarView : UserControl
                 amount.FontWeight = FontWeight.SemiBold;
                 var summary = new Border
                 {
-                    Background = CalendarBrush("CalendarSelection"), BorderBrush = CalendarBrush("CalendarOutline"),
+                    Background = ThemeBrush("SelectionBrush"), BorderBrush = ThemeBrush("OutlineBrush"),
                     BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
                     Margin = new Thickness(WeekInset, 0, 0, 0), Padding = new Thickness(6, 0), Child = amount
                 };
@@ -374,7 +406,7 @@ public sealed partial class TradeCalendarView : UserControl
 
     private Button CreateDay(DateOnly day, decimal? amount)
     {
-        var date = Text(day.Day.ToString(PortfolioAmount.Russian), Muted, 12);
+        var date = Text(day.Day.ToString(PortfolioAmount.Russian), Ink, 12);
         date.Margin = new Thickness(8, 2, 4, 0);
         date.VerticalAlignment = VerticalAlignment.Top;
         var value = Text(amount is null ? "" : Format(amount, CalendarAmountStyle.Compact), ResultBrush(amount), 13, centered: true);
@@ -386,7 +418,7 @@ public sealed partial class TradeCalendarView : UserControl
         var button = new Button { Content = panel, Background = Fill(amount) };
         button.Classes.Add("calendarDay");
         button.Classes.Set("selected", day == _selectedDay);
-        var label = $"{DayTitle(day)} · {(amount is null ? _report is null ? "—" : "без закрытых сделок" : Format(amount))}";
+        var label = $"{DayTitle(day)} · {(amount is null ? _report is null ? "—" : "без результата" : Format(amount))}";
         AutomationProperties.SetName(button, label);
         ToolTip.SetTip(button, label);
         button.Click += (_, _) =>
@@ -403,38 +435,51 @@ public sealed partial class TradeCalendarView : UserControl
     {
         DayLabel.Text = DayTitle(_selectedDay);
         DayTrades.Children.Clear();
+        DayCashOperations.Children.Clear();
         var trades = _report?.Days[_selectedDay].ToArray() ?? [];
+        var cashOperations = _report?.CashOperations[_selectedDay].ToArray() ?? [];
+        var hasActivity = trades.Length > 0 || cashOperations.Length > 0;
         DayTradeCount.Text = $"Сделок за день: {trades.Length}";
         DayTradeCount.IsVisible = _report is not null;
-        DayStatus.IsVisible = _report is null;
-        DayStatus.Text = "Данные ещё не загружены";
-        DayTotal.IsVisible = trades.Length > 0;
-        DayTradesScroll.IsVisible = trades.Length > 0;
+        DayStatus.IsVisible = !hasActivity;
+        DayStatus.Text = _report is null ? "Данные ещё не загружены" : "За этот день нет учтённых операций.";
+        DayTotal.IsVisible = hasActivity;
+        DayTrades.IsVisible = trades.Length > 0;
+        DayCashOperationsSection.IsVisible = cashOperations.Length > 0;
+        DayTradesScroll.IsVisible = hasActivity;
         DayTradesScroll.Offset = default;
         UpdateDayTradesFade();
-        var total = trades.Sum(trade => trade.NetRubles);
+        var total = _report?.Totals.GetValueOrDefault(_selectedDay);
         DayTotal.Text = Format(total);
         DayTotal.Foreground = ResultBrush(total);
-        DayCommission.IsVisible = _report is not null;
+        DayCommission.IsVisible = trades.Length > 0;
         DayCommission.Text = $"Комиссия: {Format(trades.Sum(trade => trade.CommissionRubles)).TrimStart('+')}";
-        ToolTip.SetTip(DayCommission, $"{DayCommission.Text}. За позиции, полностью закрытые в этот день.");
+        ToolTip.SetTip(DayCommission, $"{DayCommission.Text}. За объём, закрытый в этот день.");
 
         foreach (var trade in trades)
         {
-            var name = Text(trade.Ticker, Ink, 14);
-            name.FontWeight = FontWeight.SemiBold;
-            ToolTip.SetTip(name, trade.Ticker);
-            var value = Text(Format(trade.NetRubles), ResultBrush(trade.NetRubles), 12);
-            value.TextWrapping = TextWrapping.Wrap;
-            var row = new StackPanel();
-            row.Children.Add(name);
-            row.Children.Add(value);
-            DayTrades.Children.Add(new Border
-            {
-                Child = row, BorderBrush = CalendarBrush("CalendarLine"), BorderThickness = new Thickness(0, 1, 0, 0),
-                Padding = new Thickness(0, 4, 0, 0)
-            });
+            DayTrades.Children.Add(CreateDayResult(trade.Ticker, trade.NetRubles));
         }
+
+        foreach (var operation in cashOperations)
+        {
+            DayCashOperations.Children.Add(CreateDayResult(operation.Label, operation.NetRubles));
+        }
+    }
+
+    private Border CreateDayResult(string title, decimal rubles)
+    {
+        var name = Text(title, Ink, 14);
+        name.FontWeight = FontWeight.SemiBold;
+        ToolTip.SetTip(name, title);
+        var value = Text(Format(rubles), ResultBrush(rubles), 12);
+        value.TextWrapping = TextWrapping.Wrap;
+        return new Border
+        {
+            Child = new StackPanel { Children = { name, value } },
+            BorderBrush = ThemeBrush("LineBrush"), BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(0, 4, 0, 0)
+        };
     }
 
     private void UpdateDayTradesFade()
@@ -448,12 +493,15 @@ public sealed partial class TradeCalendarView : UserControl
     private void RenderLegend()
     {
         HeatLegend.Children.Clear();
-        HeatLegend.Children.Add(LegendScale("−", LossShades.Reverse(), prefix: true));
+        HeatLegend.Children.Add(LegendScale("−", HeatShades("Loss").Reverse(), prefix: true));
         HeatLegend.Children.Add(Text("0 ₽", Muted, 12));
-        HeatLegend.Children.Add(LegendScale("+", ProfitShades, prefix: false));
+        HeatLegend.Children.Add(LegendScale("+", HeatShades("Gain"), prefix: false));
         HeatLegend.Children.Add(Text("Цвет по итогам в ₽", Muted, 12));
         ToolTip.SetTip(HeatLegend, "Чем насыщеннее цвет, тем больше сумма. Самый насыщенный оттенок — от 1 млн ₽ прибыли или убытка.");
     }
+
+    private IEnumerable<IBrush> HeatShades(string sign) =>
+        Enumerable.Range(1, HeatLevels).Select(level => ThemeBrush($"{sign}{level}Brush"));
 
     private StackPanel LegendScale(string sign, IEnumerable<IBrush> shades, bool prefix)
     {
@@ -524,11 +572,11 @@ public sealed partial class TradeCalendarView : UserControl
 
     private static string DayTitle(DateOnly day) => day.ToString("d MMMM", PortfolioAmount.Russian);
 
-    private IBrush ResultBrush(decimal? amount) => amount switch { > 0 => Positive, < 0 => Negative, _ => Ink };
+    private IBrush ResultBrush(decimal? amount) => amount switch { > 0 => ThemeBrush("PositiveBrush"), < 0 => Negative, _ => Ink };
 
-    private static IBrush Fill(decimal? amount)
+    private IBrush Fill(decimal? amount)
     {
-        if (amount is null or 0) return Quiet;
+        if (amount is null or 0) return ThemeBrush("SubtleBrush");
         var level = Math.Abs(amount.Value) switch
         {
             < 1_000m => 0,
@@ -537,7 +585,7 @@ public sealed partial class TradeCalendarView : UserControl
             < 1_000_000m => 3,
             _ => 4
         };
-        return (amount > 0 ? ProfitShades : LossShades)[level];
+        return ThemeBrush($"{(amount > 0 ? "Gain" : "Loss")}{level + 1}Brush");
     }
 
     private static TextBlock Text(string text, IBrush foreground, double size, bool centered = false) => new()

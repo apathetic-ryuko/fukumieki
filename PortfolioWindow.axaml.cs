@@ -8,6 +8,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Styling;
 
 namespace Fukumieki;
 
@@ -39,7 +40,8 @@ public sealed partial class PortfolioWindow : Window
     {
         _settings = settings;
         InitializeComponent();
-        var (savedAccountId, hasSavedApiToken) = ReadPreferences();
+        var (savedAccountId, hasSavedApiToken, useDarkTheme) = ReadPreferences();
+        ApplyTheme(useDarkTheme);
         _savedAccountId = savedAccountId;
         _hasSavedApiToken = hasSavedApiToken;
         ShowPositions(DemoPositions);
@@ -75,6 +77,33 @@ public sealed partial class PortfolioWindow : Window
         if (_hasSavedApiToken)
         {
             Opened += async (_, _) => await ShowTokenDialog(unlock: true);
+        }
+    }
+
+    private void ApplyTheme(bool useDarkTheme)
+    {
+        Application.Current!.RequestedThemeVariant = useDarkTheme ? ThemeVariant.Dark : ThemeVariant.Light;
+        MoonIcon.IsVisible = !useDarkTheme;
+        SunIcon.IsVisible = useDarkTheme;
+        var action = useDarkTheme ? "Включить светлую тему" : "Включить тёмную тему";
+        AutomationProperties.SetName(ThemeButton, action);
+        ToolTip.SetTip(ThemeButton, action);
+        AutomationProperties.SetHelpText(ThemeButton, null);
+    }
+
+    private void ToggleTheme(object? sender, RoutedEventArgs e)
+    {
+        var useDarkTheme = Application.Current!.RequestedThemeVariant != ThemeVariant.Dark;
+        ApplyTheme(useDarkTheme);
+        try
+        {
+            _settings.SaveTheme(useDarkTheme);
+        }
+        catch (Exception error) when (LocalSettingsStore.IsStorageError(error))
+        {
+            var message = "Не удалось сохранить тему для следующего запуска.";
+            ToolTip.SetTip(ThemeButton, $"{AutomationProperties.GetName(ThemeButton)}. {message}");
+            AutomationProperties.SetHelpText(ThemeButton, message);
         }
     }
 
@@ -216,7 +245,7 @@ public sealed partial class PortfolioWindow : Window
         }
     }
 
-    private (string? ActiveAccountId, bool HasApiToken) ReadPreferences()
+    private (string? ActiveAccountId, bool HasApiToken, bool UseDarkTheme) ReadPreferences()
     {
         try
         {
@@ -225,7 +254,7 @@ public sealed partial class PortfolioWindow : Window
         catch (Exception error) when (LocalSettingsStore.IsStorageError(error))
         {
             ShowAccountSettingsError("Не удалось прочитать локальный конфиг.");
-            return (null, false);
+            return (null, false, LocalSettingsStore.DefaultUseDarkTheme);
         }
     }
 
@@ -271,7 +300,7 @@ public sealed partial class PortfolioWindow : Window
         {
             if (await new RemoveApiTokenDialog().ShowDialog<bool?>(this) == true && !_closed)
             {
-                RemoveApiToken();
+                await RemoveApiTokenAsync();
             }
         }
         finally
@@ -280,21 +309,9 @@ public sealed partial class PortfolioWindow : Window
         }
     }
 
-    private void RemoveApiToken()
+    private async Task RemoveApiTokenAsync()
     {
-        try
-        {
-            _settings.RemoveApiToken();
-        }
-        catch (Exception error) when (LocalSettingsStore.IsStorageError(error))
-        {
-            ShowAccountSettingsError("Не удалось удалить API-токен из настроек.");
-            return;
-        }
-
-        _hasSavedApiToken = false;
         DisconnectBroker();
-        _provider = BrokerProviders.Default;
         AccountPicker.IsEnabled = false;
         AccountPicker.ItemsSource = null;
         AccountPicker.IsVisible = false;
@@ -302,6 +319,17 @@ public sealed partial class PortfolioWindow : Window
         DemoAccountInfo.IsVisible = DemoBadge.IsVisible = true;
         ApiTokenStatus.IsVisible = AccountSettingsError.IsVisible = false;
         ShowPositions(DemoPositions);
+
+        try
+        {
+            await Task.Run(_settings.RemoveApiToken);
+            _hasSavedApiToken = false;
+            _provider = BrokerProviders.Default;
+        }
+        catch (Exception error) when (LocalSettingsStore.IsStorageError(error))
+        {
+            ShowAccountSettingsError("Не удалось завершить удаление API-токена и истории календаря.");
+        }
         UpdateTokenAction();
     }
 
@@ -354,7 +382,7 @@ public sealed partial class PortfolioWindow : Window
         ApiTokenStatus.IsVisible = true;
         DisconnectBroker();
         _provider = provider;
-        _broker = provider.Connect(credentials.Token);
+        _broker = provider.Connect(credentials.Token, _settings);
         DemoBadge.IsVisible = false;
         DemoAccountInfo.IsVisible = false;
         AccountPicker.IsVisible = true;
