@@ -20,8 +20,8 @@
         {
             "label": "package desktop (Release ZIPs)",
             "type": "process",
-            "command": "pwsh.exe",
-            "args": ["-NoProfile", "-File", "${workspaceFolder}/scripts/package-release.ps1"],
+            "command": "${env:SystemRoot}/System32/WindowsPowerShell/v1.0/powershell.exe",
+            "args": ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", "${workspaceFolder}/scripts/package-release.ps1"],
             "problemMatcher": "$msCompile",
             "group": "build"
         }

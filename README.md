@@ -70,10 +70,10 @@ dotnet test tests/Fukumieki.Tests.csproj
 ### ZIP для GitHub Releases
 
 1. Укажите версию в свойстве `Version` проекта. [Fukumieki.Desktop.csproj](Fukumieki.Desktop.csproj)
-2. В VS Code выберите **Terminal → Run Task… → package desktop (Release ZIPs)**. Задача использует PowerShell 7. Из корня репозитория можно запустить тот же скрипт вручную.
+2. В VS Code выберите **Terminal → Run Task… → package desktop (Release ZIPs)**. Задача использует встроенный Windows PowerShell. Из корня репозитория можно запустить тот же скрипт вручную.
 
    ```powershell
-   pwsh -NoProfile -File ./scripts/package-release.ps1
+   & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File ./scripts/package-release.ps1
    ```
 
 3. Прикрепите к релизу на GitHub оба ZIP из `bin/releases/`. Для версии `0.1.2` используйте тег `0.1.2` и следующие файлы.
