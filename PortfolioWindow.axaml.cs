@@ -58,7 +58,10 @@ public sealed partial class PortfolioWindow : Window
             var calendar = AccountViews.SelectedIndex == 1;
             ApiTokenStatus.IsVisible = false;
             PortfolioActions.IsVisible = PortfolioHeading.IsVisible = PortfolioArtwork.IsVisible = AccountCaption.IsVisible = !calendar;
-            AccountPanel.Margin = calendar ? new Thickness(4) : new Thickness(24, 16);
+            AccountHeader.HorizontalAlignment = calendar
+                ? Avalonia.Layout.HorizontalAlignment.Left
+                : Avalonia.Layout.HorizontalAlignment.Stretch;
+            AccountPanel.Margin = calendar ? new Thickness(8, 4) : new Thickness(24, 16);
             AccountPicker.IsDropDownOpen = false;
             CalendarView.SetActive(calendar);
             UpdateViewSpacing(calendar);

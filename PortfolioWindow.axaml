@@ -80,8 +80,8 @@
                         <TextBlock x:Name="AccountSettingsErrorText" Foreground="{DynamicResource NegativeBrush}" />
                     </Border>
 
-                    <Border CornerRadius="16" Background="{DynamicResource HeaderGradient}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"
-                            ClipToBounds="True">
+                    <Border x:Name="AccountHeader" CornerRadius="16" Background="{DynamicResource HeaderGradient}"
+                            BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" ClipToBounds="True">
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel x:Name="AccountPanel" Margin="24,16" Spacing="12" VerticalAlignment="Center">
                                 <StackPanel x:Name="PortfolioHeading" Spacing="4">
