@@ -127,6 +127,39 @@
     <Style Selector="Button.tokenStatusDismiss:pressed /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="#265E4C" />
     </Style>
+    <Style Selector="CheckBox.portfolioCheckBox">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="FocusAdorner" Value="{StaticResource PortfolioFocusAdorner}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Background="Transparent">
+                    <Border Name="CheckIndicator" Width="20" Height="20" CornerRadius="4"
+                            Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource OutlineBrush}"
+                            BorderThickness="1" VerticalAlignment="Center">
+                        <Path Name="CheckMark" Data="M 0,4 L 4,8 L 11,0" StrokeThickness="2"
+                              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource OnAccentBrush}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False" />
+                    </Border>
+                    <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" Content="{TemplateBinding Content}"
+                                      VerticalContentAlignment="Center" />
+                </Grid>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="CheckBox.portfolioCheckBox:checked /template/ Border#CheckIndicator">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="CheckBox.portfolioCheckBox:checked /template/ Path#CheckMark">
+        <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="CheckBox.portfolioCheckBox:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="CheckBox.portfolioCheckBox:disabled">
+        <Setter Property="Opacity" Value="0.55" />
+    </Style>
     <Style Selector="ComboBox.portfolioField, TextBox.portfolioField">
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="CornerRadius" Value="10" />

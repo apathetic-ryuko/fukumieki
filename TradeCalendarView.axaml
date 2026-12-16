@@ -99,9 +99,8 @@
                         <TextBlock Text="✿✦" FontSize="14" Foreground="{DynamicResource OrnamentBrush}" VerticalAlignment="Center"
                                    AutomationProperties.AccessibilityView="Raw" />
                     </StackPanel>
-                    <CheckBox x:Name="Usd" Grid.Column="1" Content="Пересчитать в USD" MinHeight="36"
-                              VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"
-                              FocusAdorner="{StaticResource PortfolioFocusAdorner}"
+                    <CheckBox x:Name="Usd" Grid.Column="1" Classes="portfolioCheckBox" Content="Пересчитать в USD"
+                              VerticalAlignment="Center"
                               ToolTip.Tip="Пересчёт по последней котировке фьючерса USDRUBF. Если котировка недоступна, используется курс Банка России." />
                 </Grid>
             </Border>

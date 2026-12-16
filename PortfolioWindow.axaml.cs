@@ -50,26 +50,23 @@ public sealed partial class PortfolioWindow : Window
         {
             _viewScroll = e.NameScope.Find<ScrollViewer>("AccountViewScroll");
             _viewBody = e.NameScope.Find<Grid>("AccountViewBody");
-            UpdateViewSpacing(AccountViews.SelectedIndex == 1);
+            UpdateIntraday();
         };
         AccountViews.SelectionChanged += (_, e) =>
         {
             if (!ReferenceEquals(e.Source, AccountViews)) return;
-            var calendar = AccountViews.SelectedIndex == 1;
             ApiTokenStatus.IsVisible = false;
-            PortfolioActions.IsVisible = PortfolioHeading.IsVisible = PortfolioArtwork.IsVisible = AccountCaption.IsVisible = !calendar;
-            AccountHeader.HorizontalAlignment = calendar
-                ? Avalonia.Layout.HorizontalAlignment.Left
-                : Avalonia.Layout.HorizontalAlignment.Stretch;
-            AccountPanel.Margin = calendar ? new Thickness(8, 4) : new Thickness(24, 16);
             AccountPicker.IsDropDownOpen = false;
-            CalendarView.SetActive(calendar);
-            UpdateViewSpacing(calendar);
+            CalendarView.SetActive(AccountViews.SelectedIndex == 1);
+            UpdateIntraday();
             if (_viewScroll is not null) _viewScroll.Offset = default;
         };
+        SizeChanged += (_, _) => ArrangeIntraday();
+        UnpinPanel.IsCheckedChanged += ToggleUnpin;
         Closed += (_, _) =>
         {
             _closed = true;
+            UpdateIntraday();
             _brokerRequest?.Cancel();
             _calendarLifetime.Cancel();
             _calendarLifetime.Dispose();
@@ -110,19 +107,14 @@ public sealed partial class PortfolioWindow : Window
         }
     }
 
-    private void UpdateViewSpacing(bool calendar)
-    {
-        if (_viewScroll is not null)
-        {
-            _viewScroll.VerticalScrollBarVisibility = calendar ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
-        }
-        if (_viewBody is null) return;
-        _viewBody.Margin = calendar ? new Thickness(24, 8, 24, 12) : new Thickness(24, 16, 24, 24);
-        _viewBody.RowSpacing = calendar ? 8 : 16;
-    }
-
     private async void ChangeAccount(object? sender, SelectionChangedEventArgs e)
     {
+        if (AccountPicker.SelectedItem is null)
+        {
+            StopIntraday();
+            _intraday?.Display(null, null, "Нет выбранного счёта");
+            return;
+        }
         if (AccountPicker.IsEnabled && _broker is { } broker &&
             AccountPicker.SelectedItem is PortfolioAccount account)
         {
@@ -153,6 +145,7 @@ public sealed partial class PortfolioWindow : Window
 
     private async Task LoadAccountsAsync(IPortfolioBroker broker)
     {
+        StopIntraday();
         AccountPicker.IsEnabled = false;
         AccountPicker.ItemsSource = null;
         CalendarView.SetAccount(broker, null, _calendarLifetime.Token);
@@ -160,11 +153,13 @@ public sealed partial class PortfolioWindow : Window
         var accounts = await RunBrokerRequestAsync(broker.GetAccountsAsync, "Не удалось загрузить счета.");
         if (accounts is null || _closed || !ReferenceEquals(_broker, broker))
         {
+            if (!_closed && ReferenceEquals(_broker, broker)) _intraday?.Display(null, null, "Нет подключения");
             return;
         }
 
         if (accounts.Length == 0)
         {
+            _intraday?.Display(null, null, "Нет доступных счетов");
             ShowPortfolioStatus("Нет доступных брокерских счетов", retry: true);
             return;
         }
@@ -182,14 +177,19 @@ public sealed partial class PortfolioWindow : Window
 
     private async Task LoadPositionsAsync(IPortfolioBroker broker, PortfolioAccount account)
     {
+        StopIntraday();
         ShowPortfolioStatus("Загружаем позиции …");
         var portfolio = await RunBrokerRequestAsync(cancellation => broker.GetPortfolioAsync(account.Id, cancellation),
             "Не удалось загрузить позиции.");
-        if (portfolio is not null && !_closed && ReferenceEquals(_broker, broker) &&
+        if (!_closed && ReferenceEquals(_broker, broker) && _brokerRequest is null &&
             ReferenceEquals(AccountPicker.SelectedItem, account))
         {
-            account.UpdateValuation(portfolio.Valuation);
-            ShowPositions(portfolio.Positions);
+            if (portfolio is not null)
+            {
+                account.UpdateValuation(portfolio.Valuation);
+                ShowPositions(portfolio.Positions);
+            }
+            StartIntraday(portfolio);
         }
     }
 
@@ -338,12 +338,14 @@ public sealed partial class PortfolioWindow : Window
 
     private void DisconnectBroker()
     {
+        StopIntraday();
         _brokerRequest?.Cancel();
         _calendarLifetime.Cancel();
         _calendarLifetime.Dispose();
         _calendarLifetime = new CancellationTokenSource();
         _broker?.Dispose();
         _broker = null;
+        _intraday?.Display(null, null, "Нет подключения");
     }
 
     private void DismissApiTokenStatus(object? sender, RoutedEventArgs e) => ApiTokenStatus.IsVisible = false;
@@ -379,10 +381,7 @@ public sealed partial class PortfolioWindow : Window
         }
 
         _hasSavedApiToken = true;
-        ApiTokenStatusText.Text = unlock
-            ? "✓  API-токен разблокирован"
-            : "✓  API-токен сохранён локально";
-        ApiTokenStatus.IsVisible = true;
+        ApiTokenStatus.IsVisible = !unlock && AccountViews.SelectedIndex == 0;
         DisconnectBroker();
         _provider = provider;
         _broker = provider.Connect(credentials.Token, _settings);

@@ -50,12 +50,23 @@ internal sealed partial class TBankPortfolio
     private sealed class TradeHistory
     {
         public TBankTradeHistoryCache.Snapshot? Snapshot { get; set; }
+        public (DateOnly Day, OperationItem[] Rows, TradeMonth Trades)? Intraday { get; set; }
         public Dictionary<DateOnly, TradeMonth> Months { get; } = new();
         public Dictionary<string, (decimal RublesPerPoint, decimal? RublesPerNeoDollar)> Futures { get; } = new(StringComparer.Ordinal);
     }
 
-    public async Task<TradeMonth> GetTradeMonthAsync(
-        PortfolioAccount account, DateOnly month, bool refresh, CancellationToken cancellation)
+    public Task<TradeMonth> GetTradeMonthAsync(
+        PortfolioAccount account, DateOnly month, bool refresh, CancellationToken cancellation) =>
+        LoadTradesAsync(account, month, refresh, intraday: false, cancellation);
+
+    public async Task<decimal> GetDailyProfitAsync(PortfolioAccount account, DateOnly day, CancellationToken cancellation)
+    {
+        var report = await LoadTradesAsync(account, day, refresh: true, intraday: true, cancellation).ConfigureAwait(false);
+        return report.Days[day].Sum(trade => trade.NetRubles);
+    }
+
+    private async Task<TradeMonth> LoadTradesAsync(PortfolioAccount account, DateOnly start, bool refresh,
+        bool intraday, CancellationToken cancellation)
     {
         await HistoryGate.WaitAsync(cancellation).ConfigureAwait(false);
         try
@@ -65,7 +76,7 @@ internal sealed partial class TBankPortfolio
                 TradeHistories.Add(account.Id, history = new TradeHistory());
             }
 
-            if (!refresh && history.Months.TryGetValue(month, out var cached)) return cached;
+            if (!refresh && history.Months.TryGetValue(start, out var cached)) return cached;
 
             var now = _clock.GetUtcNow();
             var today = TradeCalendar.MoscowDate(now);
@@ -73,7 +84,7 @@ internal sealed partial class TBankPortfolio
             var accountStart = TradeCalendar.EarliestMonth(account);
             var snapshot = history.Snapshot;
             DateOnly? syncStart = null;
-            if (snapshot is null || month > TradeCalendar.MonthStart(TradeCalendar.MoscowDate(snapshot.SavedThrough)))
+            if (snapshot is null || start > TradeCalendar.MoscowDate(snapshot.SavedThrough))
             {
                 snapshot ??= _tradeHistoryCache.Read(account.Id);
                 syncStart = accountStart;
@@ -98,13 +109,20 @@ internal sealed partial class TBankPortfolio
                 SaveTradeHistory(account.Id, history, snapshot);
             }
 
-            var end = month.AddMonths(1);
-            if (refresh && (syncStart is null || month < syncStart))
+            var end = intraday ? start.AddDays(1) : start.AddMonths(1);
+            if (refresh && (syncStart is null || start < syncStart))
             {
-                var replacement = await FetchTradeOperationsAsync(account.Id, month, end, now, cancellation).ConfigureAwait(false);
-                var operations = snapshot.Operations.Where(row => OperationDay(row) < month || OperationDay(row) >= end);
+                var replacement = await FetchTradeOperationsAsync(account.Id, start, end, now, cancellation).ConfigureAwait(false);
+                cancellation.ThrowIfCancellationRequested();
+                // Compare only today's rows, including late corrections to fees on existing orders.
+                if (intraday && history.Intraday is { } previous && previous.Day == start &&
+                    previous.Rows.SequenceEqual(replacement))
+                {
+                    return previous.Trades;
+                }
+                var operations = snapshot.Operations.Where(row => OperationDay(row) < start || OperationDay(row) >= end);
                 var lastSavedDay = TradeCalendar.MoscowDate(snapshot.SavedThrough);
-                var savedThrough = month == currentMonth && month <= lastSavedDay.AddDays(1)
+                var savedThrough = (intraday ? start == today : start == currentMonth) && start <= lastSavedDay.AddDays(1)
                     ? now
                     : snapshot.SavedThrough;
                 snapshot = snapshot with { SavedThrough = savedThrough, Operations = [.. operations, .. replacement] };
@@ -112,9 +130,10 @@ internal sealed partial class TBankPortfolio
                 SaveTradeHistory(account.Id, history, snapshot);
             }
 
-            var report = await BuildTradeMonthAsync(snapshot.Operations, history, month, end, cancellation).ConfigureAwait(false);
+            var report = await BuildTradeMonthAsync(snapshot.Operations, history, start, end, intraday, cancellation).ConfigureAwait(false);
             cancellation.ThrowIfCancellationRequested();
-            history.Months[month] = report;
+            if (intraday) history.Intraday = (start, snapshot.Operations.Where(row => OperationDay(row) == start).ToArray(), report);
+            else history.Months[start] = report;
             return report;
         }
         catch (RpcException error)
@@ -133,6 +152,7 @@ internal sealed partial class TBankPortfolio
         history.Snapshot = snapshot;
         // A revised commission can belong to a position from an earlier month.
         history.Months.Clear();
+        history.Intraday = null;
         _tradeHistoryCache.Save(account, snapshot);
     }
 
@@ -178,7 +198,7 @@ internal sealed partial class TBankPortfolio
     }
 
     private async Task<TradeMonth> BuildTradeMonthAsync(OperationItem[] operations, TradeHistory history,
-        DateOnly start, DateOnly end, CancellationToken cancellation)
+        DateOnly start, DateOnly end, bool tradesOnly, CancellationToken cancellation)
     {
         var knownOperations = new HashSet<(OperationType Type, string Key)>();
         var unique = operations.Where(item =>
@@ -191,7 +211,7 @@ internal sealed partial class TBankPortfolio
         var byInstrument = orders.ToLookup(TradeInstrument);
         var executions = orders.SelectMany(row => Executions(row, fees[row.Id]))
             .Where(execution => TradeCalendar.MoscowDate(execution.Time) < end);
-        var realized = new List<(string Instrument, string Order, ClosedTrade Result)>();
+        var realized = new List<(int CycleId, ClosedTrade Result)>();
         foreach (var part in TradeCalendar.Realizations(executions))
         {
             cancellation.ThrowIfCancellationRequested();
@@ -234,16 +254,16 @@ internal sealed partial class TBankPortfolio
                     : await CalendarExchangeRates.RublesPerUnitAsync(fee.Key, day, cancellation).ConfigureAwait(false);
                 costs += fee.Sum(value => value.Value) * rate;
             }
-            realized.Add((closing.Instrument, First(closing.OperationId, closing.TradeId)!,
-                new ClosedTrade(day, ticker, gross - costs, costs)));
+            realized.Add((part.CycleId, new ClosedTrade(day, ticker, gross - costs, costs)));
         }
 
-        var deals = realized.GroupBy(row => (row.Instrument, row.Order, row.Result.Day))
+        var deals = realized.GroupBy(row => (row.CycleId, row.Result.Day))
             .Select(group => group.First().Result with
             {
                 NetRubles = group.Sum(row => row.Result.NetRubles),
                 CommissionRubles = group.Sum(row => row.Result.CommissionRubles)
             });
+        if (tradesOnly) return new TradeMonth(deals, []);
         var cashOperations = new List<CalendarCashOperation>();
         var cashRows = ledgerRows.Where(item => item.CashLabel is not null)
             .Select(item => (item.Row, CashLabel: item.CashLabel!, Day: OperationDay(item.Row)))

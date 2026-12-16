@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fukumieki · Intraday</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; color:#2e2535; background:#f7f3f8; font:14px/20px "Segoe UI",sans-serif }
+main { margin:auto; max-width:1560px; padding:24px }
+header,nav,.options,.tabs,.bar,.case { display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+header { justify-content:space-between; margin-bottom:20px }
+h1 { margin:0; font-size:22px; line-height:28px; font-weight:650 }
+h1 span { color:#68479a; margin-right:8px }
+p { margin:4px 0 0; color:#675a6d }
+nav { gap:4px }
+select,button { height:36px; border:1px solid #8d7e94; background:#fffcfa; color:#68479a;
+  border-radius:10px; padding:0 12px; font:600 14px "Segoe UI",sans-serif; cursor:pointer }
+button:hover,select:hover { background:#eadff8 }
+button:active { background:#decdf1 }
+button[aria-pressed=true] { background:#68479a; color:white; border-color:#68479a }
+:focus-visible { outline:2px solid #68479a; outline-offset:3px }
+[hidden] { display:none !important }
+#gallery { max-width:1140px; margin:auto }
+.board { display:grid; grid-template-columns:repeat(3,1fr); overflow:hidden; border-radius:20px; box-shadow:0 8px 24px #241d2a12 }
+.case { flex-direction:column; gap:0; padding:20px 0 4px; background:radial-gradient(var(--dot) .8px,transparent 1px) center/16px 16px,var(--paper); color:var(--ink) }
+.case h2 { font-size:16px; font-weight:600; line-height:22px; margin:0 }
+.case .dock { margin-top:-4px }
+.night { --paper:#211d2b; --dot:#3a3346 }
+.day { --paper:#f4ecf1; --dot:#dacdda }
+#workspace { display:flex; align-items:center; justify-content:center; min-height:520px; padding:20px 0; border-radius:20px;
+  background:radial-gradient(var(--dot) .8px,transparent 1px) center/16px 16px,var(--paper) }
+#app { flex:none; width:var(--width); height:var(--height); background:var(--base); border-radius:20px; overflow:hidden;
+  color:var(--ink); border:1px solid var(--rule); box-shadow:0 12px 32px #241d2a28 }
+#workspace.compact { --width:640px; --height:480px; --size:268px }
+#workspace.large { --width:1100px; --height:900px; --size:460px }
+#workspace .dock { width:max(320px,var(--size)); flex-shrink:0; height:var(--height); justify-content:center }
+#workspace .mascot { width:var(--size) }
+#workspace.off .mascot { width:100%; margin:0 }
+#workspace.off .bubble { display:none }
+@media(min-width:1021px) {
+  #workspace.large { zoom:min(1,calc((100vw - 48px) / 1560px)) }
+}
+.tabs { background:var(--soft); padding:8px 16px 0; border-bottom:1px solid var(--rule); gap:4px }
+.tabs span,.bar span,.picker { padding:0 12px; line-height:34px; background:var(--surface); color:var(--accent); border:1px solid var(--outline); border-radius:10px }
+.tabs span:nth-child(-n+3) { border-radius:10px 10px 0 0; background:var(--select); color:var(--label); border-color:var(--rule) }
+.tabs span:nth-child(3) { background:var(--base); color:var(--accent); font-weight:600; border-bottom-color:var(--base) }
+.tabs span:nth-child(4) { margin-left:auto }
+.tabs button { width:36px; padding:0; font-size:18px; background:var(--surface); color:var(--accent); border-color:var(--outline) }
+.tabs button:hover { background:var(--select) }
+.tabs button:focus-visible,#enabled:focus-visible { outline-color:var(--accent) }
+.bar { justify-content:space-between; margin:16px 24px }
+.bar b { font-size:16px }
+.bar b::before { content:"✦"; display:inline-block; text-align:center; width:36px; background:var(--select); color:var(--accent); border-radius:10px; line-height:36px; margin-right:12px }
+.bar span { background:var(--accent); border-color:transparent; color:var(--on); font-weight:600 }
+.account { margin:0 24px; padding:24px; background:linear-gradient(110deg,var(--wash)); border-radius:16px; border:1px solid var(--rule) }
+.account b { font-size:22px; line-height:28px }
+.account div { color:var(--label); margin:12px 0 4px }
+.picker { width:min(100%,312px); display:flex; justify-content:space-between; color:var(--ink) }
+#app label { display:flex; gap:8px; align-items:center; margin:16px 24px; min-height:36px; cursor:pointer }
+#enabled { width:18px; height:18px; margin:0; accent-color:var(--accent) }
+footer { margin-top:16px; color:#675a6d }
+@media(max-width:1020px) {
+  main { padding:12px }
+  .board { grid-template-columns:repeat(2,1fr) }
+  .case { order:var(--order) }
+  #workspace { flex-direction:column; padding:12px 0 }
+  #app { width:min(var(--width),100% - 24px); height:auto; min-height:260px }
+  #workspace .dock { height:auto; width:100% }
+  #workspace .mascot { max-width:min(100%,460px) }
+}
+@media(max-width:680px) {
+  .board { grid-template-columns:1fr }
+  .tabs span:nth-child(-n+2),.tabs span:nth-child(4),.bar span { display:none }
+  .picker { flex-wrap:wrap }
+  .account { padding:12px }
+  #app { margin-bottom:12px }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1><span>✦</span>Fukumieki · Intraday</h1>
+    <p>Daily P&amp;L panel · демоданные</p>
+  </div>
+  <nav aria-label="Режим просмотра">
+    <button aria-pressed="true" data-view="gallery">Все варианты</button>
+    <button aria-pressed="false" data-view="scene">Рядом с окном</button>
+  </nav>
+  <div class="options">
+    <select aria-label="Вариант" id="design" hidden>
+      <option value="sakura">Сакура</option><option value="pixel" selected>Пиксельная бабочка</option><option value="orbit">Лунный бант</option>
+    </select>
+    <select aria-label="Размер окна" id="size" hidden>
+      <option value="compact">640 × 480</option><option value="large">1100 × 900</option>
+    </select>
+    <select aria-label="Демоданные" id="scenario">
+      <option value="one">Одна позиция</option><option value="loss">День в минусе</option>
+      <option value="none">Нет позиций</option><option value="many">Несколько позиций</option>
+      <option value="big">Миллионы</option><option value="tens">Десятки миллионов</option>
+      <option value="hundreds">Сотни миллионов</option><option value="missing">Нет связи</option>
+    </select>
+  </div>
+</header>
+<section id="gallery" aria-label="Сравнение обеих тем"><div class="board"></div></section>
+<section id="scene" hidden aria-label="Расположение табло">
+  <div id="workspace" class="night compact">
+    <div id="app">
+      <div class="tabs"><span>Портфель</span><span>Календарь сделок</span><span>Intraday</span>
+        <span>Маскот</span><button aria-label="Включить светлую тему" id="theme">☼</button>
+      </div>
+      <div class="bar"><b>Fukumieki</b><span>Удалить API-токен</span></div>
+      <div class="account">
+        <b>Intraday</b><div>Рабочий брокерский счёт</div>
+        <span class="picker">Основной счёт <span>326 500 ₽ ⌄</span></span>
+      </div>
+      <label><input id="enabled" type="checkbox" checked>Daily P&amp;L panel</label>
+    </div>
+    <div class="dock" aria-live="polite"></div>
+  </div>
+</section>
+<footer>Daily P&amp;L учитывает закрытый за сегодня объём по МСК за вычетом известных комиссий. Unrealized P&amp;L показан отдельно. Процент рассчитан от цены входа.</footer>
+</main>
+<!-- Общие стили и рисунки табло -->
+<style>
+.night {
+  --base:#241d2a; --surface:#2d2434; --soft:#352b3c; --ink:#f7eff8; --label:#cbbbd0; --accent:#ddc6fc;
+  --on:#27183e; --select:#493759; --rule:#51435a; --outline:#aa94b6; --gain:#d5ffdf; --loss:#ffdadd;
+  --rose:#f1a9c2; --wash:#4e303a,#493759,#2c3b51; --edge:#795e8a; --glow:#fff3ff; --rim:#45354d;
+}
+.day {
+  --base:#fff8f4; --surface:#fffcfa; --soft:#f8f1fa; --ink:#2e2535; --label:#675a6d; --accent:#68479a;
+  --on:#fff; --select:#eadff8; --rule:#e6d9e3; --outline:#8d7e94; --gain:#205443; --loss:#872543;
+  --rose:#992e50; --wash:#fff2eb,#f3e9fc,#dceffb; --edge:#bd9ccf; --glow:#fff; --rim:#fff8f4;
+}
+.dock { display:flex; flex-direction:column; align-items:center; width:100%; min-width:0; isolation:isolate }
+.dock .mascot { display:block; width:min(100%,268px); height:auto; margin-top:-24px; z-index:-1 }
+.dock .bubble { display:block; width:min(100%,320px); height:auto; overflow:visible; filter:drop-shadow(0 5px 5px #1c102329) }
+.bubble text { fill:var(--ink); font:600 14px "Segoe UI",sans-serif }
+.bubble .secondary { fill:var(--label); font-weight:400 }
+.bubble .amount { font:700 22px Consolas,"DejaVu Sans Mono",monospace; letter-spacing:-.25px; white-space:pre }
+.bubble .profit { fill:var(--gain) }
+.bubble .loss { fill:var(--loss) }
+.bubble .ticker { fill:var(--accent); font-weight:700; letter-spacing:.6px }
+.bubble .quantity { fill:var(--label); font:14px Consolas,monospace }
+.bubble .heading { fill:var(--accent); letter-spacing:.5px }
+.bubble .small { font:600 12px "Segoe UI",sans-serif; fill:var(--label) }
+</style>
+<svg aria-hidden="true" width="0" height="0" style="position:absolute;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <radialGradient id="milk" cx=".46" cy=".4" r=".63">
+    <stop stop-color="#fffcfa" offset=".44"/><stop stop-color="#fff2eb" offset=".82"/><stop stop-color="#f3e9fc" offset="1"/>
+  </radialGradient>
+  <radialGradient id="plum" cx=".46" cy=".4" r=".63">
+    <stop stop-color="#2d2434" offset=".44"/><stop stop-color="#352b3c" offset=".8"/><stop stop-color="#493759" offset="1"/>
+  </radialGradient>
+  <linearGradient id="petal" x2="0" y2="1">
+    <stop stop-color="#fffcfa"/><stop stop-color="#ffdadd" offset=".45"/><stop stop-color="#f08ba8" offset="1"/>
+  </linearGradient>
+  <linearGradient id="ribbon" x1="0" x2=".28" y2="1">
+    <stop stop-color="#ff9aa7"/><stop stop-color="#e74865" offset=".25"/>
+    <stop stop-color="#b01d44" offset=".74"/><stop stop-color="#7a1535" offset="1"/>
+  </linearGradient>
+  <linearGradient id="silver" x2=".18" y2="1">
+    <stop stop-color="#916da8"/><stop stop-color="#fffcfa" offset=".24"/><stop stop-color="#b29ecb" offset=".43"/>
+    <stop stop-color="#755989" offset=".68"/><stop stop-color="#fff2eb" offset=".91"/><stop stop-color="#bf99c9" offset="1"/>
+  </linearGradient>
+  <path id="gleam" d="M0 -10Q1 -1 8 0Q1 1 0 10Q-1 1 -8 0Q-1 -1 0 -10"/>
+  <g id="bloom-petal">
+    <path d="M0 1C-5 0 -10 -10 -5 -13Q-3 -15 0 -12Q4 -16 6 -12C9 -8 5 -2 0 1Z"
+          stroke="#a04567" fill="url(#petal)" stroke-width=".8"/>
+    <path d="M0 0L-3 -7M0 0L2 -6" fill="none" stroke="#be4268" stroke-width=".6"/>
+    <circle cx="-3" cy="-7" r=".9" fill="#d76a64"/>
+  </g>
+  <g id="bloom">
+    <use href="#bloom-petal"/><use href="#bloom-petal" transform="rotate(72)"/>
+    <use href="#bloom-petal" transform="rotate(144)"/><use href="#bloom-petal" transform="rotate(216)"/>
+    <use href="#bloom-petal" transform="rotate(288)"/>
+    <circle r="2.6" fill="#ffe1a3" stroke="#a33b55" stroke-width=".9"/>
+  </g>
+  <g id="sprig">
+    <path d="M-25 16Q-17 1 -24 -15M-16 7Q5 3 12 -23M-8 9Q13 1 33 4M-17 3Q-12 -14 2 -24"
+          stroke="#905271" stroke-width="1.6" fill="none"/>
+    <path d="M-20 1Q-34 -4 -32 -16Q-19 -13 -20 1M9 -12Q12 -26 26 -26Q23 -14 9 -12M14 4Q26 -7 37 -2Q29 7 14 4"
+          fill="#93b9aa" stroke="#457269"/>
+    <path d="M-20 1L-29 -11M11 -14L22 -23M14 4L30 0" fill="none" stroke="#487367" stroke-width=".8"/>
+    <path d="M-2 -18Q-3 -30 8 -29Q10 -19 -2 -18M-23 -10Q-33 -23 -24 -25Q-17 -23 -23 -10"
+          fill="url(#petal)" stroke="#a04567"/>
+    <use href="#bloom" transform="translate(-18 6) rotate(-17) scale(.8)"/>
+    <use href="#bloom" transform="translate(15 -7) rotate(25) scale(.74)"/>
+    <use href="#bloom" transform="translate(1 1) rotate(6) scale(1.13)"/>
+  </g>
+  <g id="bow" stroke="#661e41" stroke-linejoin="round" stroke-width="1.3">
+    <path fill="url(#ribbon)" d="M-3 -1Q-8 22 -32 23L-24 29L-25 37Q-4 31 2 6Q8 31 28 31L24 22L33 18Q11 20 4 -2Z"/>
+    <path fill="url(#ribbon)" d="M0 0C-28 -29 -32 -20 -30 -4C-32 16 -20 18 0 5C26 17 33 12 29 -6C28 -24 22 -23 0 0Z"/>
+    <path fill="#851437" d="M0 4Q-25 -7 -28 6Q-27 18 0 4Q33 15 28 2Q25 -7 0 4"/>
+    <path d="M-26 -12Q-24 -20 -10 -6M10 -6Q21 -19 25 -14M-7 11Q-14 23 -21 24M7 10L13 18"
+          stroke="#ff9eae" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+    <rect x="-6" y="-6" width="12" height="14" rx="4" fill="url(#ribbon)"/>
+    <use href="#gleam" fill="#fffcfa" stroke="none" transform="translate(-2 -2) scale(.45)"/>
+  </g>
+</defs>
+</svg>
+<script>
+(() => {
+const designs = { sakura:'Сакура', pixel:'Пиксельная бабочка', orbit:'Лунный бант' };
+const examples = {
+  one:  [11000, -150, 'SBER', '100', -0.5],
+  loss: [-2840, 960, 'SBER', '200', 1.6],
+  none: [11000, 0],
+  many: [11000, 1380],
+  big:  [1234567, -124800, 'SBER', '40 000', -1.04],
+  tens: [99999999, -12345678, 'SBER', '400 000', -10.29],
+  hundreds: [115345789, -107153000],
+  missing: [null, null]
+};
+const mascot = '../Assets/mascot.png';
+const mark = (id,x,y,s=1,angle=0,color='var(--accent)') =>
+  `<use href="#${id}" transform="translate(${x} ${y}) rotate(${angle}) scale(${s})" fill="${color}"/>`;
+const money = v => v == null ? '—' :
+  (v>0?'+':v<0?'−':'') + (Math.abs(v) < 100000000 ? Math.abs(v).toLocaleString('ru-RU') :
+    (Math.abs(v)/1000000).toFixed(3).replace('.',',') + 'М') + ' ₽';
+function number(value,x,y,size,limit,anchor='end',percent=false) {
+  const str = percent ? (value>0?'+':value<0?'−':'') + Math.abs(value).toFixed(2).replace('.',',') + '%' : money(value);
+  const fit = Math.min(size, Math.floor(limit / (str.length * .59)));
+  return `<text x="${x}" y="${y}" class="amount ${value>0?'profit':value<0?'loss':''}" text-anchor="${anchor}" style="font-size:${fit}px">${str}</text>`;
+}
+function position([day,open,ticker,qty,pct],y,width=192) {
+  if (!ticker) return day == null ? `<text class="small" x="160" y="${y}" text-anchor="middle">Нет связи</text>` : '';
+  return `<text class="ticker" x="${160-width/2}" y="${y}">${ticker}</text>
+    <text class="quantity" text-anchor="middle" x="157" y="${y}">${qty} шт.</text>
+    ${number(pct,160+width/2,y,14,68,'end',true)}`;
+}
+
+function sakura(data,fill) {
+  const [day,open,ticker] = data;
+  return `<path fill="${fill}" stroke="var(--accent)" stroke-width="2.1" stroke-linejoin="round"
+    d="M25 92C23 48 53 24 106 26C151 21 180 28 216 24C267 23 298 47 296 92
+       C299 151 279 181 222 181Q188 180 178 184Q159 191 152 215
+       Q143 189 111 184C48 186 20 163 25 92Z"/>
+    <path d="M50 48Q74 25 124 31C170 27 182 34 222 29C269 30 294 51 292 94
+      M294 120Q290 170 238 174Q196 180 182 177Q161 181 152 203
+      M147 196Q135 177 102 178C49 180 24 154 30 96Q27 67 44 52"
+      fill="none" stroke="var(--edge)" stroke-linecap="round" stroke-width="1.25"/>
+    <path d="M18 121Q11 68 39 48M131 23Q162 22 179 24M302 91Q303 126 291 141M132 190Q147 197 151 211"
+      fill="none" stroke="var(--accent)" stroke-width="1.1" stroke-linecap="round"/>
+    <g transform="translate(0 ${!ticker && day!==null?14:0})">
+      <text x="160" y="61" class="heading" text-anchor="middle">Daily P&amp;L</text>
+      <path d="M82 56H104M216 56H238" stroke="var(--edge)"/>
+      ${mark('gleam',108,56,.56)}${mark('gleam',212,56,.56)}
+      ${number(day,160,100,34,223,'middle')}
+      <text x="63" y="129" class="secondary">Unrealized P&amp;L</text>${number(open,257,130,19,94)}
+    </g>
+    ${ticker||day==null?'<path d="M67 141H253" stroke="var(--outline)" stroke-dasharray="1 4" stroke-linecap="round"/>':''}
+    ${position(data,163,182)}
+    <g class="ornaments">
+      ${mark('sprig',266,42,1.04,25)}${mark('sprig',36,164,.77,212)}
+      ${mark('gleam',230,24,.92,0,'var(--rose)')}${mark('gleam',303,65,.76)}
+      ${mark('gleam',24,138,.7,0,'var(--rose)')}${mark('gleam',78,183,.55)}
+      <path fill="url(#petal)" stroke="#b65676" stroke-width=".7" d="M289 85Q280 74 291 70Q297 74 289 85M25 181Q11 182 16 192Q24 194 25 181M228 37Q223 29 214 36Q216 43 228 37"/>
+    </g>`;
+}
+
+// Половина крыльев отражается относительно тела бабочки.
+const wing = [
+  '.###........','##pp##....#.','#whhpp#..#..','#whlllp##...',
+  '#phwlllp#...','.#plwlllp#..','.#pplwllp#.#','..##plwllp##',
+  '...#pppllp##','....###ppp##','...#lhhllp##','..#phwlllp##',
+  '..#plllpp#.#','...#ppp##..#','...####.....','...#........'
+];
+const blossom = ['...###...','..#whp#..','.##hhp##.','#whhhhpp#','#hhpyppl#','#pphhhll#','.##hhl##.','..#plp#..','...###...'];
+const star = ['...#...','...#...','..###..','#######','..###..','...#...','...#...'];
+function sprite(grid,x,y,unit,mirror=false,ink='#422d58') {
+  const colors = {'#':ink,p:'#ac68a4',h:'#ffdadd',l:'#d8aff5',w:'#fffcfa',y:'#ffb264'};
+  const parts = {};
+  grid.forEach((row,j)=>[...row].forEach((c,i)=>{
+    if (c==='.') return;
+    parts[c]=(parts[c]||'')+`M${i} ${j}h1v1h-1Z`;
+    if(mirror && i!==row.length-1) parts[c]+=`M${2*row.length-2-i} ${j}h1v1h-1Z`;
+  }));
+  return `<g transform="translate(${x} ${y}) scale(${unit})">${Object.entries(parts).map(([c,d])=>`<path fill="${colors[c]}" d="${d}"/>`).join('')}</g>`;
+}
+function pixel(data) {
+  const [day,open,ticker,qty,pct] = data;
+  const frame = 'M54 38H108V34H230V38H266V42H282V50H290V58H298V70H302V158H298V170H290V178H278V186H254V190H178V198H170V206H162V214H154V222H146V206H138V198H130V194H66V190H46V186H34V178H26V170H18V154H14V86H18V66H22V58H30V50H38V42H54Z';
+  const quote = value => value.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';
+  const price = ticker ? 300 + open / Number(qty.replaceAll(' ','')) : null;
+  return `<g shape-rendering="crispEdges">
+    <path d="${frame}" fill="var(--edge)" transform="translate(2 5)" stroke="#39284d" stroke-width="6"/>
+    <path d="${frame}" fill="var(--base)" stroke="var(--accent)" stroke-width="4"/>
+    <path d="M34 70V62H42V54H58V50H112V46H218M28 78V102M216 179H262V175H278V167H286V159H290V131"
+          stroke="var(--edge)" stroke-width="2" fill="none"/>
+    ${ticker||day==null?'<path d="M42 126H276V168H268V174H50V168H42Z" fill="var(--select)"/>':''}
+    <g class="ornaments">
+      ${sprite(wing,230,10,3,true)}${sprite(blossom,12,160,4)}${sprite(blossom,48,182,2)}
+      ${sprite(star,199,13,2,false,'var(--rose)')}${sprite(star,308,63,1,false,'var(--accent)')}
+      ${sprite(star,288,175,3,false,'var(--rose)')}${sprite(star,272,199,1,false,'var(--accent)')}
+      ${sprite(star,26,23,2,false,'var(--accent)')}${sprite(star,4,145,1,false,'var(--rose)')}
+    </g>
+    </g>
+    <g transform="translate(0 ${!ticker&&day!==null?23:0})">
+      <text x="47" y="83" style="font-size:16px">Daily P&amp;L</text>${number(day,273,85,27,142)}
+      <text x="54" y="112" class="secondary">Unrealized P&amp;L</text>${number(open,212,113,19,112,'middle')}
+    </g>
+    ${ticker ? `<text class="ticker" x="154" y="144" text-anchor="end" style="font-size:${qty.length>4?12:14}px">${ticker}<tspan dx="8" class="quantity" style="font-size:inherit">${qty} шт.</tspan></text>
+      <path d="M159.5 132V146m0 6v14" stroke="var(--outline)" opacity=".6"/>
+      ${number(pct,210,144,14,84,'middle',true)}
+      <text x="154" y="163" text-anchor="end" class="small">price<tspan dx="6" class="amount" style="font-size:12px">${quote(price)}</tspan></text>
+      <text x="166" y="163" class="small">avg<tspan dx="6" class="quantity" style="font-size:12px">${quote(300)}</tspan></text>` : position(data,154)}`;
+}
+
+function orbit(data,fill) {
+  const [day,open,ticker] = data;
+  return `<path fill="${fill}" stroke="url(#silver)" stroke-width="4"
+    d="M25 110C21 53 95 18 179 24C242 22 299 47 296 98C296 150 243 182 167 181C94 187 26 167 25 110Z"/>
+    <path d="M42 119C28 61 113 27 180 32Q240 31 268 58M280 122Q259 165 186 171"
+          fill="none" stroke="var(--edge)" stroke-linecap="round"/>
+    <path d="M70 53C-26 99 0 202 175 178C307 174 365 40 242 33"
+          fill="none" stroke="var(--accent)" stroke-width="1.35" opacity=".82"/>
+    <g fill="var(--surface)" stroke="url(#silver)" stroke-width="2.4">
+      <path d="M145 182Q162 179 161 191Q156 202 143 196Q133 188 145 182Z"/>
+      <ellipse cx="166" cy="207" rx="5.6" ry="5"/>
+    </g>
+    <g class="ornaments">
+      ${mark('bow',57,45,1.02,-24)}
+      ${mark('gleam',267,45,1.42,0,'var(--accent)')}${mark('gleam',282,33,.6,0,'var(--rose)')}
+      ${mark('gleam',39,149,.92,0,'var(--rose)')}${mark('gleam',25,160,.43)}
+      <g stroke="var(--rose)" stroke-width="1.4" fill="var(--rose)">
+        <path d="M274 135V164" stroke-dasharray="2 3"/>
+        <circle cx="274" cy="134" r="3" fill="var(--surface)"/>
+        <path d="M274 180L266 171C262 164 271 159 274 166C278 159 286 164 282 171Z" fill="url(#ribbon)"/>
+      </g>
+    </g>
+    <g transform="translate(0 ${!ticker&&day!==null?12:0})">
+      <text x="160" y="56" text-anchor="middle" class="heading">Daily P&amp;L</text>
+      ${number(day,160,89,32,211,'middle')}
+      <text x="160" y="111" text-anchor="middle" class="secondary">Unrealized P&amp;L</text>
+      ${number(open,160,134,21,160,'middle')}
+      ${mark('gleam',91,111,.5)}${mark('gleam',229,111,.5)}
+    </g>
+    ${position(data,155,174)}`;
+}
+
+function panel(id,theme,example) {
+  const data = examples[example];
+  const draw = { sakura,pixel,orbit }[id];
+  const fill = theme==='night'?'url(#plum)':'url(#milk)';
+  return `<svg class="bubble" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 ${id==='pixel'?246:226}" role="img"
+    aria-label="Daily P&amp;L ${money(data[0])}, Unrealized P&amp;L ${money(data[1])}${data[2]?', '+data[2]+' '+data[3]+' шт. '+data[4]+'%':data[0]==null?', нет связи':''}">
+    ${draw(data,fill)}</svg><img class="mascot" src="${mascot}" width="268" height="268" alt="Маскот Fukumieki">`;
+}
+const get = id=>document.getElementById(id);
+const theme = get('theme'), scene = get('scene'), workspace = get('workspace');
+const scenario = get('scenario'), design = get('design'), size = get('size');
+function render() {
+  const night = theme.textContent==='☼';
+  const visible = get('enabled').checked;
+  theme.setAttribute('aria-label',night?'Включить светлую тему':'Включить тёмную тему');
+  workspace.className = [night?'night':'day',size.value,visible?'':'off'].join(' ');
+  workspace.querySelector('.dock').innerHTML = panel(design.value,night?'night':'day',scenario.value);
+  get('gallery').querySelector('.board').innerHTML = ['night','day'].map(mode=>
+    Object.entries(designs).map(([id,name],i)=>
+      `<section style="--order:${i}" class="case ${mode}" aria-label="${name}, ${mode==='night'?'тёмная':'светлая'} тема">
+        <h2>${name}</h2><div class="dock">${panel(id,mode,scenario.value)}</div></section>`
+    ).join('')
+  ).join('');
+}
+theme.onclick = ()=>{ theme.textContent = theme.textContent==='☼'?'☾':'☼'; render() };
+for (const el of [get('enabled'),scenario,design,size]) el.onchange=render;
+const modes = document.querySelectorAll('nav button');
+for (const button of modes) button.onclick=()=>{
+  scene.hidden = design.hidden = size.hidden = button.dataset.view==='gallery';
+  get('gallery').hidden = !scene.hidden;
+  modes.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+};
+render();
+})();
+</script>
+</body>
+</html>

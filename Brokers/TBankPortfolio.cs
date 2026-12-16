@@ -140,7 +140,7 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
     }
 
     private Task<PortfolioResponse> FetchPortfolioAsync(string accountId, CancellationToken cancellation) =>
-        _client.Operations.GetPortfolioAsync(new PortfolioRequest
+        _operations.GetPortfolioAsync(new PortfolioRequest
         {
             AccountId = accountId,
             Currency = PortfolioRequest.Types.CurrencyRequest.Rub
@@ -224,7 +224,8 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
     {
         var ticker = First(position.Ticker, instrument?.Ticker, position.Figi, position.InstrumentUid) ?? "—";
         var name = First(instrument?.Name, position.Figi == "RUB000UTSTOM" ? "Российский рубль" : null, ticker)!;
-        var type = First(position.InstrumentType, instrument?.InstrumentType)?.ToLowerInvariant();
+        var type = position.Figi == "RUB000UTSTOM"
+            ? "currency" : First(position.InstrumentType, instrument?.InstrumentType)?.ToLowerInvariant();
         var isNeo = IsNeo(position, instrument);
         var kind = isNeo ? PortfolioAssetKind.NeoAsset : type switch
         {

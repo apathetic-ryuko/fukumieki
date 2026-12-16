@@ -1,0 +1,81 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Fukumieki.IntradayPanel"
+        VerticalAlignment="Center" HorizontalAlignment="Center"
+        FontFamily="Segoe UI, $Default" FontSize="14" Foreground="{DynamicResource TextBrush}">
+    <UserControl.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="LineHeight" Value="NaN" />
+        </Style>
+        <Style Selector="TextBlock.number">
+            <Setter Property="FontFamily" Value="Consolas, $Default" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style Selector="TextBlock.positive">
+            <Setter Property="Foreground" Value="{DynamicResource PositiveBrush}" />
+        </Style>
+        <Style Selector="TextBlock.negative">
+            <Setter Property="Foreground" Value="{DynamicResource NegativeBrush}" />
+        </Style>
+    </UserControl.Styles>
+    <StackPanel x:Name="Pair">
+        <Viewbox x:Name="Bubble" Width="320" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <Panel x:Name="Frame" Width="320" Height="246">
+                <Image x:Name="DarkFrame" Source="/Assets/intraday-dark.png" />
+                <Image x:Name="LightFrame" Source="/Assets/intraday-light.png" />
+                <Grid x:Name="Figures" Margin="46,57,46,0" VerticalAlignment="Top" RowDefinitions="36,28">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                        <TextBlock Text="Daily P&amp;L" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Viewbox Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Right">
+                            <TextBlock x:Name="Daily" Classes="number" FontSize="27" Text="—" />
+                        </Viewbox>
+                    </Grid>
+                    <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="8,0,0,0">
+                        <TextBlock Text="Unrealized P&amp;L" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
+                        <Viewbox Grid.Column="1" StretchDirection="DownOnly" HorizontalAlignment="Center" Margin="6,0">
+                            <TextBlock x:Name="Unrealized" Classes="number" FontSize="19" Text="—" />
+                        </Viewbox>
+                    </Grid>
+                </Grid>
+                <Panel x:Name="Detail" Width="234" Height="48" VerticalAlignment="Top" Margin="0,126,2,0">
+                    <Path Data="M0 0H234V42H226V48H8V42H0Z" Fill="{DynamicResource SelectionBrush}" />
+                    <Grid x:Name="Instrument" Margin="10,3,10,5" RowDefinitions="*,*"
+                          ColumnDefinitions="*,1,*" ColumnSpacing="6">
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Right">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock x:Name="Ticker" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"
+                                           VerticalAlignment="Center" Margin="0,0,0,2" />
+                                <TextBlock x:Name="Quantity" FontFamily="Consolas, $Default" VerticalAlignment="Center" Margin="0,2,0,0"
+                                           Foreground="{DynamicResource MutedBrush}" />
+                            </StackPanel>
+                        </Viewbox>
+                        <Border Grid.Column="1" Height="14" Background="{DynamicResource OutlineBrush}" Opacity="0.6" />
+                        <Viewbox Grid.Column="2" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                            <TextBlock x:Name="Percent" Classes="number" />
+                        </Viewbox>
+                        <Viewbox x:Name="LastQuote" Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Right">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="price" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                           VerticalAlignment="Center" Margin="0,0,0,2" />
+                                <TextBlock x:Name="LastPrice" Classes="number" FontSize="12" VerticalAlignment="Center" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Viewbox>
+                        <Border Grid.Row="1" Grid.Column="1" Height="14" Background="{DynamicResource OutlineBrush}" Opacity="0.6" />
+                        <Viewbox x:Name="AverageQuote" Grid.Row="1" Grid.Column="2" StretchDirection="DownOnly" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="avg" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                                           VerticalAlignment="Center" Margin="0,0,0,2" />
+                                <TextBlock x:Name="AveragePrice" FontFamily="Consolas, $Default" FontSize="12"
+                                           VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Viewbox>
+                    </Grid>
+                    <TextBlock x:Name="Status" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{DynamicResource MutedBrush}" FontSize="12" />
+                </Panel>
+            </Panel>
+        </Viewbox>
+        <Image x:Name="Character" Source="/Assets/mascot.png" Stretch="Uniform" Margin="0,-24,0,0"
+               Width="320" Height="320" VerticalAlignment="Center" />
+    </StackPanel>
+</UserControl>

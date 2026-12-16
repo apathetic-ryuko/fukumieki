@@ -11,7 +11,7 @@ internal sealed record TradeExecution(
 
 internal sealed record ClosedTrade(DateOnly Day, string Ticker, decimal NetRubles, decimal CommissionRubles);
 
-internal sealed record TradeRealization(TradeExecution Closing, decimal Gross, PortfolioAmount[] Fees);
+internal sealed record TradeRealization(int CycleId, TradeExecution Closing, decimal Gross, PortfolioAmount[] Fees);
 
 internal sealed record CalendarCashOperation(DateOnly Day, string Label, decimal NetRubles);
 
@@ -48,12 +48,14 @@ internal static class TradeCalendar
     public static IEnumerable<TradeRealization> Realizations(IEnumerable<TradeExecution> executions)
     {
         var open = new Dictionary<string, OpenPosition>(StringComparer.Ordinal);
+        // A re-entry or the opening leg of a reversal starts a new cycle, even on the same day.
+        var nextCycleId = 0;
         foreach (var execution in executions.OrderBy(row => row.Time)
                      .ThenBy(row => row.OperationId, StringComparer.Ordinal).ThenBy(row => row.TradeId, StringComparer.Ordinal))
         {
             if (!open.TryGetValue(execution.Instrument, out var position))
             {
-                open.Add(execution.Instrument, new OpenPosition(execution));
+                open.Add(execution.Instrument, new OpenPosition(nextCycleId++, execution));
                 continue;
             }
 
@@ -72,7 +74,7 @@ internal static class TradeCalendar
             if (position.Quantity == 0) open.Remove(execution.Instrument);
             if (closing.Quantity < execution.Quantity)
             {
-                open.Add(execution.Instrument, new OpenPosition(Remainder(execution, closing)));
+                open.Add(execution.Instrument, new OpenPosition(nextCycleId++, Remainder(execution, closing)));
             }
 
             yield return result;
@@ -83,13 +85,15 @@ internal static class TradeCalendar
     {
         private readonly LinkedList<TradeExecution> _lots = new();
 
-        public OpenPosition(TradeExecution first)
+        public OpenPosition(int cycleId, TradeExecution first)
         {
+            CycleId = cycleId;
             Side = first.Side;
             Currency = first.Price.Unit;
             Add(first);
         }
 
+        private int CycleId { get; }
         public int Side { get; }
         public string Currency { get; }
         public decimal Quantity { get; private set; }
@@ -119,7 +123,7 @@ internal static class TradeCalendar
 
             Quantity -= closing.Quantity;
             var gross = Side * (closing.Quantity * closing.Price.Value - openingValue);
-            return new TradeRealization(closing, gross, fees.ToArray());
+            return new TradeRealization(CycleId, closing, gross, fees.ToArray());
         }
     }
 
