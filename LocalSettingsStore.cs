@@ -10,6 +10,12 @@ namespace Fukumieki;
 internal sealed class LocalSettingsStore(string path)
 {
     internal const bool DefaultUseDarkTheme = true;
+    internal const bool DefaultPreventSleep = true;
+    internal const int DefaultIntradayScale = 125;
+    internal const int DefaultDailyLossLimit = 10_000;
+    internal const int MaxDailyLossLimit = 100_000_000;
+    internal const int DefaultFatalLossLimit = 25;
+    internal const int MaxFatalLossLimit = 100;
     private const int InstallationKeySize = 32;
     private readonly string _keyPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "keys", "api-token.key");
 
@@ -25,10 +31,14 @@ internal sealed class LocalSettingsStore(string path)
     {
     }
 
-    public (string? ActiveAccountId, bool HasApiToken, bool UseDarkTheme) ReadPreferences()
+    public (string? ActiveAccountId, bool HasApiToken, bool UseDarkTheme, bool ShowMascot, bool PreventSleep,
+        int IntradayScale, bool MascotTopmost, int DailyLossLimit, int FatalLossLimit) ReadPreferences()
     {
         var settings = Read();
-        return (settings.ActiveAccountId, settings.EncryptedApiToken is not null, settings.UseDarkTheme);
+        return (settings.ActiveAccountId, settings.EncryptedApiToken is not null, settings.UseDarkTheme,
+            settings.ShowMascot, settings.PreventSleep, Math.Clamp(settings.IntradayScale, 75, 200), settings.MascotTopmost,
+            Math.Clamp(settings.DailyLossLimit, 0, MaxDailyLossLimit),
+            Math.Clamp(settings.FatalLossLimit, 0, MaxFatalLossLimit));
     }
 
     public BrokerCredentials ReadBrokerCredentials(string pin)
@@ -50,6 +60,24 @@ internal sealed class LocalSettingsStore(string path)
 
     public void SaveTheme(bool useDarkTheme) =>
         Update(settings => settings with { UseDarkTheme = useDarkTheme });
+
+    public void SaveMascotVisibility(bool showMascot) =>
+        Update(settings => settings with { ShowMascot = showMascot });
+
+    public void SaveMascotTopmost(bool topmost) =>
+        Update(settings => settings with { MascotTopmost = topmost });
+
+    public void SaveIntradayScale(int percent) =>
+        Update(settings => settings with { IntradayScale = Math.Clamp(percent, 75, 200) });
+
+    public void SaveDailyLossLimit(int limit) =>
+        Update(settings => settings with { DailyLossLimit = Math.Clamp(limit, 0, MaxDailyLossLimit) });
+
+    public void SaveFatalLossLimit(int percent) =>
+        Update(settings => settings with { FatalLossLimit = Math.Clamp(percent, 0, MaxFatalLossLimit) });
+
+    public void SavePreventSleep(bool preventSleep) =>
+        Update(settings => settings with { PreventSleep = preventSleep });
 
     public void SaveActiveAccount(string accountId) =>
         Update(settings => settings with { ActiveAccountId = accountId });
@@ -215,5 +243,7 @@ internal sealed class LocalSettingsStore(string path)
     }
 
     private sealed record Settings(string? ActiveAccountId = null, string? EncryptedApiToken = null, string? ApiTokenBrokerId = null,
-        bool UseDarkTheme = false);
+        bool UseDarkTheme = false, bool ShowMascot = true, bool PreventSleep = DefaultPreventSleep,
+        int IntradayScale = DefaultIntradayScale, bool MascotTopmost = true, int DailyLossLimit = DefaultDailyLossLimit,
+        int FatalLossLimit = DefaultFatalLossLimit);
 }

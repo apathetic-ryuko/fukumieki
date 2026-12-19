@@ -14,7 +14,7 @@
                         <Panel>
                             <Border Background="{DynamicResource SubtleBrush}" BorderBrush="{DynamicResource LineBrush}"
                                     BorderThickness="0,0,0,1" />
-                            <Border Padding="24,8,172,0">
+                            <Border Padding="24,8,216,0">
                                 <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
                             </Border>
                         </Panel>
@@ -157,50 +157,60 @@
                             </Border>
                         </Grid>
 
-                        <Border x:Name="TableHeader" Background="{DynamicResource SubtleBrush}" BorderBrush="{DynamicResource LineBrush}"
-                                BorderThickness="0,1">
-                            <Grid ColumnDefinitions="2.2*,0.75*,1.2*,1.1*,1.3*" Margin="16,8">
-                                <TextBlock Classes="portfolioCaption" Text="Инструмент" />
-                                <TextBlock Grid.Column="1" Classes="portfolioCaption" Text="Кол-во" HorizontalAlignment="Right" />
-                                <TextBlock Grid.Column="2" Classes="portfolioCaption" Text="Средняя цена" HorizontalAlignment="Right" />
-                                <TextBlock Grid.Column="3" Classes="portfolioCaption" Text="Текущая цена" HorizontalAlignment="Right" />
-                                <TextBlock Grid.Column="4" Classes="portfolioCaption" Text="Прибыль / убыток" HorizontalAlignment="Right" />
-                            </Grid>
-                        </Border>
+                        <Grid>
+                            <StackPanel x:Name="PortfolioRows">
+                                <Border x:Name="TableHeader" Background="{DynamicResource SubtleBrush}" BorderBrush="{DynamicResource LineBrush}"
+                                        BorderThickness="0,1">
+                                    <Grid ColumnDefinitions="2.2*,0.75*,1.2*,1.1*,1.3*" Margin="16,8">
+                                        <TextBlock Classes="portfolioCaption" Text="Инструмент" />
+                                        <TextBlock Grid.Column="1" Classes="portfolioCaption" Text="Кол-во" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="2" Classes="portfolioCaption" Text="Средняя цена" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="3" Classes="portfolioCaption" Text="Текущая цена" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="4" Classes="portfolioCaption" Text="Прибыль / убыток" HorizontalAlignment="Right" />
+                                    </Grid>
+                                </Border>
 
-                        <ItemsControl x:Name="Positions">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="local:PortfolioPosition">
-                                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-                                        <Grid ColumnDefinitions="2.2*,0.75*,1.2*,1.1*,1.3*" Margin="16,8">
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock Text="{CompiledBinding Ticker}" FontWeight="SemiBold"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Classes="portfolioCaption" Text="{CompiledBinding Instrument}"
-                                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{CompiledBinding Instrument}" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="1" Classes="portfolioNumber" Text="{CompiledBinding Quantity}" />
-                                            <TextBlock Grid.Column="2" Classes="portfolioNumber" Text="{CompiledBinding AveragePrice}" />
-                                            <TextBlock Grid.Column="3" Classes="portfolioNumber" Text="{CompiledBinding LastPrice}" />
-                                            <TextBlock Grid.Column="4" Classes="portfolioNumber portfolioProfit"
-                                                       Classes.positive="{CompiledBinding IsProfit}"
-                                                       Classes.negative="{CompiledBinding IsLoss}"
-                                                       Text="{CompiledBinding Profit}" />
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                <ItemsControl x:Name="Positions">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="local:PortfolioPosition">
+                                            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+                                                <Grid ColumnDefinitions="2.2*,0.75*,1.2*,1.1*,1.3*" Margin="16,8">
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <TextBlock Text="{CompiledBinding Ticker}" FontWeight="SemiBold"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Classes="portfolioCaption" Text="{CompiledBinding Instrument}"
+                                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{CompiledBinding Instrument}" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Classes="portfolioNumber" Text="{CompiledBinding Quantity}" />
+                                                    <TextBlock Grid.Column="2" Classes="portfolioNumber" Text="{CompiledBinding AveragePrice}" />
+                                                    <TextBlock Grid.Column="3" Classes="portfolioNumber" Text="{CompiledBinding LastPrice}" />
+                                                    <TextBlock Grid.Column="4" Classes="portfolioNumber portfolioProfit"
+                                                               Classes.positive="{CompiledBinding IsProfit}"
+                                                               Classes.negative="{CompiledBinding IsLoss}"
+                                                               Text="{CompiledBinding Profit}" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
 
-                        <StackPanel x:Name="PortfolioStatus" IsVisible="False" Spacing="12" Margin="24,32">
-                            <TextBlock x:Name="PortfolioStatusText" Classes="portfolioSection" TextAlignment="Center"
-                                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-                            <Button x:Name="RetryBrokerButton" IsVisible="False" Classes="portfolioButton" Content="Повторить"
-                                    HorizontalAlignment="Center" Click="RetryBroker" />
-                        </StackPanel>
+                                <StackPanel x:Name="PortfolioStatus" IsVisible="False" Spacing="12" Margin="24,32">
+                                    <TextBlock x:Name="PortfolioStatusText" Classes="portfolioSection" TextAlignment="Center"
+                                               TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                    <Button x:Name="RetryBrokerButton" IsVisible="False" Classes="portfolioButton" Content="Повторить"
+                                            HorizontalAlignment="Center" Click="RetryBroker" />
+                                </StackPanel>
 
-                        <TextBlock x:Name="PositionCount" Classes="portfolioCaption"
-                                   Margin="16,12" AutomationProperties.LiveSetting="Polite" />
+                                <TextBlock x:Name="PositionCount" Classes="portfolioCaption"
+                                           Margin="16,12" AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                            <Border x:Name="PortfolioLoading" IsVisible="False"
+                                    Background="{DynamicResource SurfaceBrush}" MinHeight="64">
+                                <TextBlock Text="Загружаем позиции …" Classes="portfolioSection" Margin="24,16"
+                                           HorizontalAlignment="Center" VerticalAlignment="Top"
+                                           AutomationProperties.LiveSetting="Polite" />
+                            </Border>
+                        </Grid>
                     </StackPanel>
                 </Border>
             </TabItem>
@@ -208,19 +218,53 @@
                 <local:TradeCalendarView x:Name="CalendarView" />
             </TabItem>
             <TabItem Header="Intraday" Classes="accountTab">
-                <CheckBox x:Name="UnpinPanel" Classes="portfolioCheckBox" IsChecked="False"
-                          HorizontalAlignment="Left" VerticalAlignment="Top"
-                          AutomationProperties.Name="Unpin daily P&amp;L panel from this tab"
-                          ToolTip.Tip="Установите флажок, чтобы перемещать табло и маскота по рабочему столу. Снимите его, чтобы вернуть их на вкладку Intraday.">
-                    <TextBlock Text="Unpin daily P&amp;L panel from this tab" TextWrapping="Wrap" />
-                </CheckBox>
+                <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="12">
+                    <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Spacing="8">
+                        <StackPanel x:Name="MascotOptions">
+                            <CheckBox x:Name="ShowDailyPanel" Classes="portfolioCheckBox" IsChecked="True"
+                                      Content="Show Daily P&amp;L panel" />
+                            <CheckBox x:Name="PinPanel" Classes="portfolioCheckBox"
+                                      AutomationProperties.Name="Pin Daily P&amp;L panel to this tab"
+                                      ToolTip.Tip="Закрепить маскота и табло на Intraday. На других вкладках они будут в отдельном окне.">
+                                <TextBlock Text="Pin Daily P&amp;L panel to this tab" TextWrapping="Wrap" />
+                            </CheckBox>
+                            <Grid Margin="0,8,0,0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                                <TextBlock Classes="portfolioCaption" Text="Масштаб табло" />
+                                <TextBlock x:Name="IntradayScaleValue" Grid.Column="1" Classes="portfolioCaption" Text="125%" />
+                                <Slider x:Name="IntradayScale" Grid.Row="1" Grid.ColumnSpan="2"
+                                        Minimum="75" Maximum="200" Value="125" TickFrequency="5" IsSnapToTickEnabled="True"
+                                        SmallChange="5" LargeChange="25" MinHeight="36"
+                                        AutomationProperties.Name="Масштаб табло, проценты" />
+                            </Grid>
+                            <Button Classes="portfolioButton" Content="Поговорить с маскотом" Margin="0,8,0,0"
+                                    Click="TalkToMascot" />
+                        </StackPanel>
+                        <StackPanel Spacing="4" HorizontalAlignment="Left">
+                            <TextBlock Classes="portfolioCaption" Text="Daily loss limit, ₽" />
+                            <NumericUpDown x:Name="DailyLossLimitInput" Classes="portfolioField"
+                                           Width="160" Minimum="0" Increment="1000" FormatString="N0"
+                                           ParsingNumberStyle="Integer,AllowThousands" ClipValueToMinMax="True"
+                                           AllowSpin="False" ShowButtonSpinner="False"
+                                           AutomationProperties.Name="Daily loss limit, рубли" />
+                        </StackPanel>
+                        <StackPanel Spacing="4" HorizontalAlignment="Left">
+                            <TextBlock Classes="portfolioCaption" Text="Fatal loss limit, %" />
+                            <NumericUpDown x:Name="FatalLossLimitInput" Classes="portfolioField"
+                                           Width="160" Minimum="0" Increment="1" FormatString="N0"
+                                           ParsingNumberStyle="Integer" ClipValueToMinMax="True"
+                                           AllowSpin="False" ShowButtonSpinner="False"
+                                           AutomationProperties.Name="Fatal loss limit, проценты" />
+                        </StackPanel>
+                    </StackPanel>
+                    <Panel x:Name="IntradayDock" Grid.Column="1" IsVisible="False" Margin="8,0,0,0" />
+                    <local:InstrumentChartView x:Name="IntradayChart" Grid.Row="1" Grid.ColumnSpan="2" MinHeight="280" />
+                </Grid>
             </TabItem>
         </TabControl>
-        <Panel x:Name="IntradayDock" HorizontalAlignment="Right" Margin="0,48,12,8" IsVisible="False" />
         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
                     VerticalAlignment="Top" Margin="0,6,24,0">
             <ToggleButton x:Name="MascotToggle" Classes="portfolioButton" Content="Маскот"
-                          IsCheckedChanged="ToggleMascot" ToolTip.Tip="Показать или скрыть маскота на рабочем столе" />
+                          ToolTip.Tip="Показать или скрыть маскота и табло" />
             <Button x:Name="ThemeButton" Classes="portfolioButton" Width="36" Padding="0"
                     Click="ToggleTheme">
                 <Panel Width="18" Height="18">
@@ -232,6 +276,35 @@
                           StrokeThickness="1.5" StrokeLineCap="Round" IsVisible="False"
                           Data="M 9,5 A 4,4 0 1 0 9,13 A 4,4 0 1 0 9,5 M 9,0 L 9,2 M 9,16 L 9,18 M 0,9 L 2,9 M 16,9 L 18,9 M 2.6,2.6 L 4,4 M 14,14 L 15.4,15.4 M 2.6,15.4 L 4,14 M 14,4 L 15.4,2.6" />
                 </Panel>
+            </Button>
+            <Button x:Name="SettingsButton" Classes="portfolioButton" Width="36" Padding="0"
+                    AutomationProperties.Name="Настройки" ToolTip.Tip="Настройки">
+                <Path Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource AccentBrush}"
+                      StrokeThickness="1.5" StrokeJoin="Round"
+                      Data="M 7,1 L 11,1 L 11.6,3.8 L 13,4.6 L 15.7,3.7 L 17.7,7.2 L 15.6,9.1 L 15.6,10.7 L 17.7,12.6 L 15.7,16.1 L 13,15.2 L 11.6,16 L 11,18.8 L 7,18.8 L 6.4,16 L 5,15.2 L 2.3,16.1 L 0.3,12.6 L 2.4,10.7 L 2.4,9.1 L 0.3,7.2 L 2.3,3.7 L 5,4.6 L 6.4,3.8 Z M 12,9.9 A 3,3 0 1 0 6,9.9 A 3,3 0 1 0 12,9.9 Z" />
+                <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedRight" VerticalOffset="-2" FlyoutPresenterClasses="appSettings">
+                        <StackPanel Width="304" Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock Text="Предотвращать сон, пока приложение открыто" TextWrapping="Wrap"
+                                           VerticalAlignment="Center" />
+                                <ToggleSwitch x:Name="PreventSleepToggle" Grid.Column="1" Classes="appSetting"
+                                              OnContent="{x:Null}" OffContent="{x:Null}"
+                                              AutomationProperties.Name="Предотвращать сон, пока приложение открыто" />
+                            </Grid>
+                            <TextBlock x:Name="SleepPreventionStatus" Classes="portfolioCaption" IsVisible="False"
+                                       Foreground="{DynamicResource NegativeBrush}" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite" />
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock Text="Показывать маскота поверх всех окон" TextWrapping="Wrap"
+                                           VerticalAlignment="Center" />
+                                <ToggleSwitch x:Name="MascotTopmostToggle" Grid.Column="1" Classes="appSetting"
+                                              OnContent="{x:Null}" OffContent="{x:Null}"
+                                              AutomationProperties.Name="Показывать маскота поверх всех окон" />
+                            </Grid>
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
             </Button>
         </StackPanel>
     </Grid>

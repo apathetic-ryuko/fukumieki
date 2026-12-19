@@ -11,6 +11,7 @@ public sealed class PortfolioAccount(string id, string name, PortfolioAmount? va
     public string Id { get; } = id;
     public string Name { get; } = name;
     internal DateOnly? OpenedDay { get; init; }
+    internal PortfolioAmount? ValuationAmount => _valuation;
     public string Valuation => _valuation?.Format() ?? "—";
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -49,6 +50,8 @@ public enum PortfolioAssetKind
 public sealed record PortfolioPosition(string Ticker, string Name, PortfolioAssetKind Kind, decimal? Amount,
     PortfolioAmount? Average, PortfolioAmount? Last, PortfolioAmount? Result)
 {
+    internal ChartInstrument? ChartInstrument { get; init; }
+
     public string AssetType => Kind switch
     {
         PortfolioAssetKind.Share => "Акция",

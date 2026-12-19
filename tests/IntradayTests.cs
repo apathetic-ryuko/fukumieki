@@ -1,10 +1,67 @@
+using Google.Protobuf.WellKnownTypes;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using LastPrice = Tinkoff.InvestApi.V1.LastPrice;
+using Quotation = Tinkoff.InvestApi.V1.Quotation;
 
 namespace Fukumieki.Tests;
 
 [TestClass]
 public sealed class IntradayTests
 {
+    [TestMethod]
+    public void DailyLossWarningAndLimitUseBothResultsAndIncludeTheirThresholds()
+    {
+        static DailyLossLevel Level(decimal? daily, decimal? unrealized, int limit = 10_000) =>
+            IntradayRisk.GetDailyLossLevel(daily, unrealized, limit, null, 25);
+
+        Assert.AreEqual(DailyLossLevel.None, Level(-9_500m, 2_000.01m));
+        Assert.AreEqual(DailyLossLevel.Warning, Level(-9_500m, 2_000m));
+        Assert.AreEqual(DailyLossLevel.Warning, Level(-12_000m, 2_000.01m));
+        Assert.AreEqual(DailyLossLevel.LimitReached, Level(-12_000m, 2_000m));
+        Assert.AreEqual(DailyLossLevel.LimitReached, Level(2_000m, -12_000.01m));
+        Assert.AreEqual(DailyLossLevel.None, Level(15_000m, -2_000m));
+        Assert.AreEqual(DailyLossLevel.None, Level(null, -12_000m));
+        Assert.AreEqual(DailyLossLevel.None, Level(-12_000m, null));
+        Assert.AreEqual(DailyLossLevel.LimitReached, Level(-0.01m, 0m, 0));
+        Assert.AreEqual(DailyLossLevel.None, Level(-2m, 2m, 0));
+    }
+
+    [TestMethod]
+    public void FatalLossStrictlyExceedsConfiguredPercentageAndHasHighestPriority()
+    {
+        static DailyLossLevel Level(decimal? daily, decimal? unrealized, decimal? peak = 120_000m, int percent = 25) =>
+            IntradayRisk.GetDailyLossLevel(daily, unrealized, 10_000, peak, percent);
+
+        Assert.AreEqual(DailyLossLevel.LimitReached, Level(-35_000m, 5_000m));
+        Assert.AreEqual(DailyLossLevel.Fatal, Level(-35_000.01m, 5_000m));
+        Assert.AreEqual(DailyLossLevel.Fatal, Level(-8_000m, -2_000m, percent: 5));
+        Assert.AreEqual(DailyLossLevel.LimitReached, Level(-35_000m, 5_000m, percent: 30));
+        Assert.AreEqual(DailyLossLevel.LimitReached, Level(-35_000m, 5_000m, peak: 0m));
+        Assert.AreEqual(DailyLossLevel.None, Level(null, -35_000m));
+    }
+
+    [TestMethod]
+    public void DailyValuationPeakUsesTheHighestRublesSnapshotForEachAccount()
+    {
+        var peaks = new IntradayValuationPeaks();
+        var day = new DateOnly(2026, 12, 16);
+        peaks.Observe("first", day, new(100_000m, "₽"));
+        peaks.Observe("first", day, new(120_000m, "RUB"));
+        peaks.Observe("first", day, new(80_000m, "₽"));
+        peaks.Observe("first", day, new(200_000m, "USD"));
+        peaks.Observe("first", day, null);
+        peaks.Observe("second", day, new(55_000m, "₽"));
+        Assert.AreEqual(120_000m, peaks.Get("first", day));
+        Assert.AreEqual(55_000m, peaks.Get("second", day));
+
+        var tomorrow = day.AddDays(1);
+        Assert.IsNull(peaks.Get("first", tomorrow));
+        peaks.Observe("first", tomorrow, new(80_000m, "₽"));
+        peaks.Observe("first", day, new(500_000m, "₽"));
+        Assert.AreEqual(80_000m, peaks.Get("first", tomorrow));
+        Assert.IsNull(peaks.Get("second", tomorrow));
+    }
+
     [TestMethod]
     public void RoundsToRublesAndShortensOnlyFromOneHundredMillion()
     {
@@ -18,6 +75,45 @@ public sealed class IntradayTests
         Assert.AreEqual("−100,000М ₽", Display(-100000000m));
         Assert.AreEqual("+115,346М ₽", Display(115345500m));
         Assert.AreEqual("+115,345М ₽", Display(115345499.99m));
+    }
+
+    [TestMethod]
+    public async Task LiveQuoteChangesDisplayedPriceAndPercentButKeepsBrokerProfit()
+    {
+        var share = new PortfolioPosition("SBER", "Сбербанк", PortfolioAssetKind.Share, 100,
+            new(300, "₽"), new(298.5m, "₽"), new(-150, "₽"));
+        var time = new DateTimeOffset(2026, 12, 16, 11, 0, 0, TimeSpan.Zero);
+        var portfolio = new BrokerPortfolio(null, [share])
+        {
+            SinglePositionQuote = new(new(303m, "₽"), time)
+        };
+
+        var result = await IntradayEstimate.FromPortfolioAsync(portfolio, new DateOnly(2026, 12, 16), CancellationToken.None);
+        Assert.AreEqual(-150m, result.Unrealized);
+        Assert.IsNotNull(result.Position);
+        Assert.AreEqual(new PortfolioAmount(303m, "₽"), result.Position.Last);
+        Assert.AreEqual(time, result.Position.LastTradeTime);
+        Assert.AreEqual(1m, result.Position.ChangePercent);
+    }
+
+    [TestMethod]
+    public void ReadsNewestTimestampedQuoteForTheRequestedInstrument()
+    {
+        var time = new DateTimeOffset(2026, 12, 16, 11, 0, 0, TimeSpan.Zero);
+        LastPrice Price(string uid, string figi, long value, DateTimeOffset at) => new()
+        {
+            InstrumentUid = uid, Figi = figi, Price = new Quotation { Units = value },
+            Time = Timestamp.FromDateTimeOffset(at)
+        };
+
+        var quote = TBankPortfolio.ReadIntradayQuote([
+            Price("other", "other-figi", 900, time.AddSeconds(1)),
+            Price("uid", "figi", 300, time.AddSeconds(-1)),
+            Price("", "figi", 303, time),
+            new LastPrice { InstrumentUid = "uid", Price = new Quotation { Units = 999 } }
+        ], "uid", "figi", "₽");
+
+        Assert.AreEqual(new PositionQuote(new PortfolioAmount(303m, "₽"), time), quote);
     }
 
     [TestMethod]

@@ -1,5 +1,25 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Color x:Key="MascotSpeechMiddleColor">#FFFEFC</Color>
+    <Color x:Key="MascotSpeechWarmColor">#FFF6ED</Color>
+    <LinearGradientBrush x:Key="MascotSpeechBackgroundBrush" StartPoint="0%,50%" EndPoint="100%,50%">
+        <GradientStop Color="#F9F4FE" Offset="0" />
+        <GradientStop Color="{StaticResource MascotSpeechMiddleColor}" Offset="0.43" />
+        <GradientStop Color="{StaticResource MascotSpeechMiddleColor}" Offset="0.62" />
+        <GradientStop Color="{StaticResource MascotSpeechWarmColor}" Offset="0.76" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="MascotSpeechBottomTailBrush" Color="{StaticResource MascotSpeechMiddleColor}" />
+    <SolidColorBrush x:Key="MascotSpeechSideTailBrush" Color="{StaticResource MascotSpeechWarmColor}" />
+    <SolidColorBrush x:Key="MascotSpeechOutlineBrush" Color="#796296" />
+    <SolidColorBrush x:Key="MascotAlertOutlineBrush" Color="#A82D4B" />
+    <SolidColorBrush x:Key="MascotAlertSurfaceBrush" Color="#FFF0F2" />
+    <SolidColorBrush x:Key="MascotAlertGlowBrush" Color="#A3D13C60" />
+    <SolidColorBrush x:Key="MascotWarningOutlineBrush" Color="#A16B00" />
+    <SolidColorBrush x:Key="MascotWarningSurfaceBrush" Color="#FFF6CF" />
+    <SolidColorBrush x:Key="MascotWarningGlowBrush" Color="#A3EDB52B" />
+    <SolidColorBrush x:Key="MascotFatalOutlineBrush" Color="#9B1531" />
+    <SolidColorBrush x:Key="MascotFatalSurfaceBrush" Color="#FDE3E8" />
+    <SolidColorBrush x:Key="MascotFatalGlowBrush" Color="#D4C51D42" />
     <ResourceDictionary.ThemeDictionaries>
             <ResourceDictionary x:Key="Light">
                 <SolidColorBrush x:Key="WindowBrush" Color="#FFF8F4" />
@@ -20,6 +40,9 @@
                 <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#D8F3E9" />
                 <SolidColorBrush x:Key="ErrorSurfaceBrush" Color="#FFE2E9" />
                 <SolidColorBrush x:Key="OrnamentBrush" Color="#872543" />
+                <SolidColorBrush x:Key="MascotSpeechContactShadowBrush" Color="#4D432653" />
+                <DropShadowEffect x:Key="MascotSpeechShadow" Color="#432653"
+                                  BlurRadius="12" OffsetX="1" OffsetY="4" Opacity="0.55" />
                 <SolidColorBrush x:Key="Gain1Brush" Color="#E7F3ED" />
                 <SolidColorBrush x:Key="Gain2Brush" Color="#D9EDE2" />
                 <SolidColorBrush x:Key="Gain3Brush" Color="#C6E5D5" />
@@ -59,6 +82,9 @@
                 <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#254338" />
                 <SolidColorBrush x:Key="ErrorSurfaceBrush" Color="#52303F" />
                 <SolidColorBrush x:Key="OrnamentBrush" Color="#F1A9C2" />
+                <SolidColorBrush x:Key="MascotSpeechContactShadowBrush" Color="#A607050F" />
+                <DropShadowEffect x:Key="MascotSpeechShadow" Color="#120A1B"
+                                  BlurRadius="12" OffsetX="1" OffsetY="4" Opacity="0.78" />
                 <SolidColorBrush x:Key="Gain1Brush" Color="#2E343B" />
                 <SolidColorBrush x:Key="Gain2Brush" Color="#2E4141" />
                 <SolidColorBrush x:Key="Gain3Brush" Color="#2F5248" />

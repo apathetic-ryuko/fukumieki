@@ -7,6 +7,19 @@
         </Template>
     </Styles.Resources>
 
+    <Style Selector="Panel.loadingSpinner.spinning">
+        <Style.Animations>
+            <Animation Duration="0:0:1" IterationCount="Infinite">
+                <KeyFrame Cue="0%">
+                    <Setter Property="RotateTransform.Angle" Value="0" />
+                </KeyFrame>
+                <KeyFrame Cue="100%">
+                    <Setter Property="RotateTransform.Angle" Value="360" />
+                </KeyFrame>
+            </Animation>
+        </Style.Animations>
+    </Style>
+
     <Style Selector="Window.portfolio">
         <Setter Property="Background" Value="{DynamicResource WindowBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -53,6 +66,33 @@
         <Setter Property="FontSize" Value="16" />
         <Setter Property="LineHeight" Value="22" />
         <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="FlyoutPresenter.appSettings">
+        <Setter Property="Padding" Value="16" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="FontSize" Value="14" />
+    </Style>
+    <Style Selector="ToggleSwitch.appSetting">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="FocusAdorner" Value="{StaticResource PortfolioFocusAdorner}" />
+    </Style>
+    <Style Selector="ToggleSwitch.appSetting:checked:not(:disabled) /template/ Border#SwitchKnobBounds">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="ToggleSwitch.appSetting:checked:not(:disabled):pointerover /template/ Border#SwitchKnobBounds">
+        <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
+    </Style>
+    <Style Selector="ToggleSwitch.appSetting:checked:not(:disabled):pressed /template/ Border#SwitchKnobBounds">
+        <Setter Property="Background" Value="{DynamicResource AccentPressedBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentPressedBrush}" />
+    </Style>
+    <Style Selector="ToggleSwitch.appSetting:checked:not(:disabled) /template/ Ellipse#SwitchKnobOn">
+        <Setter Property="Fill" Value="{DynamicResource OnAccentBrush}" />
     </Style>
     <Style Selector="TextBlock.portfolioCaption">
         <Setter Property="FontSize" Value="12" />
@@ -160,7 +200,7 @@
     <Style Selector="CheckBox.portfolioCheckBox:disabled">
         <Setter Property="Opacity" Value="0.55" />
     </Style>
-    <Style Selector="ComboBox.portfolioField, TextBox.portfolioField">
+    <Style Selector="ComboBox.portfolioField, TextBox.portfolioField, NumericUpDown.portfolioField">
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />

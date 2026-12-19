@@ -1,0 +1,110 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Fukumieki"
+             x:Class="Fukumieki.MascotSpeechBubble"
+             Width="236" FontFamily="Segoe UI, $Default" FontSize="14"
+             IsVisible="False" Opacity="0"
+             PointerPressed="KeepWindowInPlace">
+    <UserControl.Styles>
+        <Style Selector="Path.speechOutline">
+            <Setter Property="Stroke" Value="{DynamicResource MascotSpeechOutlineBrush}" />
+            <Setter Property="StrokeThickness" Value="1.5" />
+        </Style>
+        <Style Selector="Path#SpeechFrameFill">
+            <Setter Property="Fill" Value="{DynamicResource MascotSpeechBackgroundBrush}" />
+        </Style>
+        <Style Selector="Path#SideTail">
+            <Setter Property="Fill" Value="{DynamicResource MascotSpeechSideTailBrush}" />
+        </Style>
+        <Style Selector="Path#BottomTail">
+            <Setter Property="Fill" Value="{DynamicResource MascotSpeechBottomTailBrush}" />
+        </Style>
+        <Style Selector="Path#ContactShadow">
+            <Setter Property="Fill" Value="{DynamicResource MascotSpeechContactShadowBrush}" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert Path.speechOutline">
+            <Setter Property="Fill" Value="{DynamicResource MascotAlertSurfaceBrush}" />
+            <Setter Property="Stroke" Value="{DynamicResource MascotAlertOutlineBrush}" />
+            <Setter Property="StrokeThickness" Value="2" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert Path#ContactShadow">
+            <Setter Property="Fill" Value="{DynamicResource MascotAlertGlowBrush}" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert.warning Path.speechOutline">
+            <Setter Property="Fill" Value="{DynamicResource MascotWarningSurfaceBrush}" />
+            <Setter Property="Stroke" Value="{DynamicResource MascotWarningOutlineBrush}" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert.warning Path#ContactShadow">
+            <Setter Property="Fill" Value="{DynamicResource MascotWarningGlowBrush}" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert.fatal Path.speechOutline">
+            <Setter Property="Fill" Value="{DynamicResource MascotFatalSurfaceBrush}" />
+            <Setter Property="Stroke" Value="{DynamicResource MascotFatalOutlineBrush}" />
+            <Setter Property="StrokeThickness" Value="3" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert.fatal Path#ContactShadow">
+            <Setter Property="Fill" Value="{DynamicResource MascotFatalGlowBrush}" />
+        </Style>
+        <Style Selector="ScrollViewer#SpeechScroll">
+            <Setter Property="MaxHeight" Value="80" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert.fatal ScrollViewer#SpeechScroll">
+            <Setter Property="MaxHeight" Value="140" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert.fatal TextBlock#SpeechText">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+    </UserControl.Styles>
+    <Grid x:Name="SpeechLayout" RowDefinitions="0,Auto,24">
+        <Grid.Resources>
+            <StreamGeometry x:Key="SpeechFrame">M 8,0 H 236 V 4 H 244 V 8 H 248 V 64 H 244 V 68 H 236 V 72 H 8 V 68 H 4 V 64 H 0 V 8 H 4 V 4 H 8 Z</StreamGeometry>
+            <DataTemplate x:Key="SpeechActionLabel">
+                <TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" />
+            </DataTemplate>
+        </Grid.Resources>
+        <Path x:Name="ContactShadow" Grid.Row="1" Stretch="Fill" Margin="0,-3,0,3" IsHitTestVisible="False"
+              Data="{StaticResource SpeechFrame}">
+            <Path.Effect>
+                <BlurEffect Radius="6" />
+            </Path.Effect>
+        </Path>
+        <Grid x:Name="SpeechChrome" Grid.RowSpan="3" RowDefinitions="0,*,24" IsHitTestVisible="False"
+              Effect="{DynamicResource MascotSpeechShadow}">
+            <Panel Grid.Row="1">
+                <Path Stretch="Fill" Margin="1,3,-1,-3" Fill="{DynamicResource SelectionBrush}"
+                      Data="{StaticResource SpeechFrame}" />
+                <Path x:Name="SpeechFrameFill" Classes="speechOutline" Stretch="Fill"
+                      Data="{StaticResource SpeechFrame}" />
+                <Path Width="56" Height="4" Margin="16,6,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                      Stroke="{DynamicResource MascotSpeechOutlineBrush}" Opacity="0.45" Data="M 0,3 H 8 V 0.5 H 55" />
+            </Panel>
+            <Path x:Name="SideTail" Classes="speechOutline" Grid.Row="0" HorizontalAlignment="Right" Margin="0,0,24,-2"
+                  IsVisible="False"
+                  Data="M 0,36 L 28,0 L 24,36" />
+            <Path x:Name="BottomTail" Classes="speechOutline" Grid.Row="2" HorizontalAlignment="Left" Margin="110,-2,0,0"
+                  Data="M 0,0 L 24,24 L 27,0" />
+        </Grid>
+        <ThemeVariantScope Grid.Row="1" RequestedThemeVariant="Light">
+            <Border MinHeight="92" Padding="14,22,14,20" Background="Transparent">
+                <Grid ColumnDefinitions="12,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" VerticalAlignment="Center">
+                    <Path Margin="0,4,0,0" Width="12" Height="12" VerticalAlignment="Top"
+                          Fill="{DynamicResource OrnamentBrush}"
+                          Data="M 5,0 H 7 V 3 H 8 V 5 H 12 V 7 H 8 V 9 H 7 V 12 H 5 V 9 H 4 V 7 H 0 V 5 H 4 V 3 H 5 Z" />
+                    <ScrollViewer x:Name="SpeechScroll" Grid.Column="1" Focusable="False"
+                                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
+                        <TextBlock x:Name="SpeechText" TextWrapping="Wrap" LineHeight="20"
+                                   Foreground="{DynamicResource TextBrush}" AutomationProperties.LiveSetting="Polite" />
+                    </ScrollViewer>
+                    <WrapPanel x:Name="Actions" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0"
+                               ItemsAlignment="End" ItemSpacing="8" LineSpacing="8" IsVisible="False">
+                        <Button x:Name="CancelButton" Classes="portfolioButton" MaxWidth="208"
+                                ContentTemplate="{StaticResource SpeechActionLabel}" Click="Cancel" />
+                        <Button x:Name="ConfirmButton" Classes="portfolioButton primary" MaxWidth="208"
+                                ContentTemplate="{StaticResource SpeechActionLabel}" Click="Confirm" />
+                    </WrapPanel>
+                </Grid>
+            </Border>
+        </ThemeVariantScope>
+    </Grid>
+</UserControl>

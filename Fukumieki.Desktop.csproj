@@ -3,16 +3,19 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>fukumieki</AssemblyName>
     <TargetFramework>net10.0</TargetFramework>
-    <Version>0.1.2</Version>
+    <Version>0.1.3</Version>
     <ApplicationIcon>Assets/fukumieki-candlesticks.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <Nullable>enable</Nullable>
     <DefaultItemExcludes>$(DefaultItemExcludes);local-checks/**;tests/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
     <AvaloniaResource Include="Assets/**" />
+    <EmbeddedResource Include="Mascot/phrases.ru.json" LogicalName="Fukumieki.Mascot.Phrases.ru.json" WithCulture="false" />
     <PackageReference Include="Tinkoff.InvestApi" Version="0.6.25" />
     <InternalsVisibleTo Include="Fukumieki.Tests" />
   </ItemGroup>

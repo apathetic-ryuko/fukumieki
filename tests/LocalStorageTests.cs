@@ -7,6 +7,89 @@ namespace Fukumieki.Tests;
 public sealed class LocalStorageTests
 {
     [TestMethod]
+    public void FatalLossLimitDefaultsForOlderSettingsAndPersistsWithinBounds()
+    {
+        using var profile = new TemporaryProfile();
+        File.WriteAllText(profile.SettingsPath, """{"dailyLossLimit":18000}""");
+        var store = new LocalSettingsStore(profile.SettingsPath);
+        Assert.AreEqual(25, store.ReadPreferences().FatalLossLimit);
+
+        store.SaveFatalLossLimit(30);
+        var reopened = new LocalSettingsStore(profile.SettingsPath);
+        Assert.AreEqual(30, reopened.ReadPreferences().FatalLossLimit);
+        Assert.AreEqual(18_000, reopened.ReadPreferences().DailyLossLimit);
+
+        store.SaveFatalLossLimit(101);
+        Assert.AreEqual(100, reopened.ReadPreferences().FatalLossLimit);
+        store.SaveFatalLossLimit(-1);
+        Assert.AreEqual(0, reopened.ReadPreferences().FatalLossLimit);
+    }
+
+    [TestMethod]
+    public void DailyLossLimitDefaultsForOlderSettingsAndPersistsWithinBounds()
+    {
+        using var profile = new TemporaryProfile();
+        File.WriteAllText(profile.SettingsPath, """{"showMascot":false}""");
+        var store = new LocalSettingsStore(profile.SettingsPath);
+        Assert.AreEqual(10_000, store.ReadPreferences().DailyLossLimit);
+
+        store.SaveDailyLossLimit(123_456);
+        var reopened = new LocalSettingsStore(profile.SettingsPath);
+        Assert.AreEqual(123_456, reopened.ReadPreferences().DailyLossLimit);
+        Assert.IsFalse(reopened.ReadPreferences().ShowMascot);
+
+        store.SaveDailyLossLimit(-1);
+        Assert.AreEqual(0, reopened.ReadPreferences().DailyLossLimit);
+        store.SaveDailyLossLimit(100_000_001);
+        Assert.AreEqual(100_000_000, reopened.ReadPreferences().DailyLossLimit);
+    }
+
+    [TestMethod]
+    public void MascotTopmostDefaultsForOlderSettingsAndPersists()
+    {
+        using var profile = new TemporaryProfile();
+        File.WriteAllText(profile.SettingsPath, """{"intradayScale":160}""");
+        var store = new LocalSettingsStore(profile.SettingsPath);
+        Assert.IsTrue(store.ReadPreferences().MascotTopmost);
+
+        store.SaveMascotTopmost(false);
+        var preferences = new LocalSettingsStore(profile.SettingsPath).ReadPreferences();
+        Assert.IsFalse(preferences.MascotTopmost);
+        Assert.AreEqual(160, preferences.IntradayScale);
+    }
+
+    [TestMethod]
+    public void IntradayScaleDefaultsForOlderSettingsAndPersists()
+    {
+        using var profile = new TemporaryProfile();
+        File.WriteAllText(profile.SettingsPath, """{"showMascot":false}""");
+        var store = new LocalSettingsStore(profile.SettingsPath);
+        Assert.AreEqual(125, store.ReadPreferences().IntradayScale);
+
+        store.SaveIntradayScale(160);
+        var preferences = new LocalSettingsStore(profile.SettingsPath).ReadPreferences();
+        Assert.AreEqual(160, preferences.IntradayScale);
+        Assert.IsFalse(preferences.ShowMascot);
+    }
+
+    [TestMethod]
+    public void MascotVisibilityDefaultsToOnAndPersistsAcrossRestarts()
+    {
+        using var profile = new TemporaryProfile();
+        File.WriteAllText(profile.SettingsPath, """{"activeAccountId":"older-account"}""");
+        var store = new LocalSettingsStore(profile.SettingsPath);
+        Assert.IsTrue(store.ReadPreferences().ShowMascot);
+
+        store.SaveMascotVisibility(false);
+        var reopened = new LocalSettingsStore(profile.SettingsPath);
+        Assert.IsFalse(reopened.ReadPreferences().ShowMascot);
+        Assert.AreEqual("older-account", reopened.ReadPreferences().ActiveAccountId);
+
+        reopened.SaveMascotVisibility(true);
+        Assert.IsTrue(store.ReadPreferences().ShowMascot);
+    }
+
+    [TestMethod]
     public void ThemeDefaultsToDarkForNewSettingsAndKeepsSavedPreferences()
     {
         using var profile = new TemporaryProfile();
@@ -22,6 +105,25 @@ public sealed class LocalStorageTests
 
         File.WriteAllText(profile.SettingsPath, """{"activeAccountId":"older-account"}""");
         Assert.IsFalse(reopened.ReadPreferences().UseDarkTheme);
+    }
+
+    [TestMethod]
+    public void SleepPreventionDefaultsToOnAndPersistsAcrossRestarts()
+    {
+        using var profile = new TemporaryProfile();
+        var store = new LocalSettingsStore(profile.SettingsPath);
+        Assert.IsTrue(store.ReadPreferences().PreventSleep);
+
+        File.WriteAllText(profile.SettingsPath, """{"activeAccountId":"older-account"}""");
+        Assert.IsTrue(store.ReadPreferences().PreventSleep);
+
+        store.SavePreventSleep(false);
+        var reopened = new LocalSettingsStore(profile.SettingsPath);
+        Assert.IsFalse(reopened.ReadPreferences().PreventSleep);
+        Assert.AreEqual("older-account", reopened.ReadPreferences().ActiveAccountId);
+
+        reopened.SavePreventSleep(true);
+        Assert.IsTrue(store.ReadPreferences().PreventSleep);
     }
 
     [TestMethod]

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -7,6 +8,8 @@ namespace Fukumieki;
 
 internal sealed record IntradayPosition(string Ticker, decimal Quantity, PortfolioAmount? Last, PortfolioAmount? Average)
 {
+    public DateTimeOffset? LastTradeTime { get; init; }
+
     public decimal? ChangePercent =>
         Average is { Value: > 0 } average && Last is { } current && average.Unit == current.Unit
             ? Math.Sign(Quantity) * (current.Value - average.Value) / average.Value * 100m
@@ -15,14 +18,21 @@ internal sealed record IntradayPosition(string Ticker, decimal Quantity, Portfol
 
 internal sealed record IntradayEstimate(decimal? Unrealized, IntradayPosition? Position)
 {
+    internal static bool IsOpenInstrument(PortfolioPosition position) =>
+        position.Kind != PortfolioAssetKind.Currency && position.Amount != 0m;
+
     public static async Task<IntradayEstimate> FromPortfolioAsync(
         BrokerPortfolio portfolio, DateOnly day, CancellationToken cancellation)
     {
-        var positions = portfolio.Positions.Where(p => p.Kind != PortfolioAssetKind.Currency && p.Amount != 0m).ToArray();
+        var positions = portfolio.Positions.Where(IsOpenInstrument).ToArray();
         IntradayPosition? single = null;
         if (positions is [var position] && position.Amount is { } quantity)
         {
-            single = new(position.Ticker, quantity, position.Last, position.Average);
+            var quote = portfolio.SinglePositionQuote;
+            single = new(position.Ticker, quantity, quote?.Price ?? position.Last, position.Average)
+            {
+                LastTradeTime = quote?.Time
+            };
         }
 
         decimal total = 0;
@@ -40,6 +50,51 @@ internal sealed record IntradayEstimate(decimal? Unrealized, IntradayPosition? P
             }
         }
         return new(total, single);
+    }
+}
+
+internal enum DailyLossLevel
+{
+    None,
+    Warning,
+    LimitReached,
+    Fatal
+}
+
+internal sealed class IntradayValuationPeaks
+{
+    private DateOnly _day;
+    private readonly Dictionary<string, decimal> _byAccount = new(StringComparer.Ordinal);
+
+    internal void Observe(string accountKey, DateOnly day, PortfolioAmount? valuation)
+    {
+        if (day < _day || valuation is not { Value: > 0m } amount ||
+            (amount.Unit != "₽" && !string.Equals(amount.Unit, "RUB", StringComparison.OrdinalIgnoreCase))) return;
+        if (day != _day)
+        {
+            _day = day;
+            _byAccount.Clear();
+        }
+
+        if (amount.Value > _byAccount.GetValueOrDefault(accountKey))
+            _byAccount[accountKey] = amount.Value;
+    }
+
+    internal decimal? Get(string accountKey, DateOnly day) =>
+        day == _day && _byAccount.TryGetValue(accountKey, out var peak) ? peak : null;
+}
+
+internal static class IntradayRisk
+{
+    internal static DailyLossLevel GetDailyLossLevel(decimal? daily, decimal? unrealized, int limit,
+        decimal? peakValuation, int fatalLossPercent)
+    {
+        var total = daily + unrealized;
+        if (total is not < 0) return DailyLossLevel.None;
+        if (peakValuation is > 0m and var peak && total < -peak * (fatalLossPercent / 100m))
+            return DailyLossLevel.Fatal;
+        if (total <= -limit) return DailyLossLevel.LimitReached;
+        return total <= -limit * 0.75m ? DailyLossLevel.Warning : DailyLossLevel.None;
     }
 }
 

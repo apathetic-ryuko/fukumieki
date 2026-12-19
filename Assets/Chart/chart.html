@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+    <style>
+        html, body, #chart { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+        body { background: #130D19; }
+        .chart-legend {
+            position: absolute;
+            top: 8px;
+            left: 10px;
+            z-index: 1;
+            max-width: calc(100% - 85px);
+            font: 600 12px "Segoe UI", sans-serif;
+            pointer-events: none;
+        }
+        #instrument-title, #candle-ohlc {
+            width: fit-content;
+            max-width: 100%;
+            box-sizing: border-box;
+            padding: 2px 4px;
+            border-radius: 3px;
+            background: var(--chart-background);
+            color: var(--chart-text);
+        }
+        #instrument-title {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        #candle-ohlc {
+            font-weight: 400;
+            font-variant-numeric: tabular-nums;
+        }
+        #candle-ohlc:not([hidden]) {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2px 8px;
+        }
+        #candle-ohlc > span { white-space: nowrap; }
+        #candle-ohlc[data-direction="up"] b { color: var(--chart-up); }
+        #candle-ohlc[data-direction="down"] b { color: var(--chart-down); }
+    </style>
+</head>
+<body>
+    <div id="chart" aria-label="Свечной график"></div>
+    <div class="chart-legend">
+        <div id="instrument-title" hidden></div>
+        <div id="candle-ohlc" hidden>
+            <span>O <b></b></span>
+            <span>H <b></b></span>
+            <span>L <b></b></span>
+            <span>C <b></b></span>
+            <span><b></b></span>
+        </div>
+    </div>
+    <script>/* LIGHTWEIGHT_CHARTS */</script>
+    <script>
+        const chartHost = document.getElementById('chart');
+        const instrumentTitle = document.getElementById('instrument-title');
+        const chart = LightweightCharts.createChart(chartHost, {
+            autoSize: true,
+            layout: { fontFamily: 'Segoe UI, sans-serif', attributionLogo: false },
+            rightPriceScale: { scaleMargins: { top: 0.1, bottom: 0.1 } },
+            timeScale: { secondsVisible: false, rightOffset: 4 },
+            handleScale: { axisDoubleClickReset: { price: true, time: true } }
+        });
+        chartHost.addEventListener('dblclick', event => {
+            const bounds = chartHost.getBoundingClientRect();
+            const scale = chart.priceScale('right');
+            if (event.clientX >= bounds.right - scale.width() &&
+                event.clientY < bounds.bottom - chart.timeScale().height()) {
+                scale.applyOptions({ autoScale: true });
+            }
+        });
+        const candles = chart.addSeries(LightweightCharts.CandlestickSeries);
+        const ohlc = document.getElementById('candle-ohlc');
+        const ohlcValues = ohlc.querySelectorAll('b');
+        let hoveredTime;
+        function showOhlc(row) {
+            hoveredTime = row?.time;
+            ohlc.hidden = !row;
+            if (!row) return;
+
+            const { open, high, low, close } = row;
+            const change = close - open;
+            const formatter = candles.priceFormatter();
+            const sign = change > 0 ? '+' : change < 0 ? '−' : '';
+            const percent = open === 0 ? '' : ` (${sign}${(100 * Math.abs(change / open)).toFixed(2)}%)`;
+            const values = [open, high, low, close].map(price => formatter.format(price));
+            values.push(`${sign}${formatter.format(Math.abs(change))}${percent}`);
+            values.forEach((value, index) => {
+                if (ohlcValues[index].textContent !== value) ohlcValues[index].textContent = value;
+            });
+            ohlc.dataset.direction = change > 0 ? 'up' : change < 0 ? 'down' : '';
+        }
+        chart.subscribeCrosshairMove(event => {
+            const row = event.point ? event.seriesData.get(candles) : undefined;
+            showOhlc(row?.open === undefined ? undefined : row);
+        });
+        chartHost.addEventListener('pointerleave', () => showOhlc(undefined));
+        const dateFormat = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: 'short' });
+        const clockFormat = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit' });
+        const crosshairFormat = new Intl.DateTimeFormat('ru-RU', {
+            timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+        });
+        const formatDate = time => {
+            if (typeof time === 'number') return dateFormat.format(time * 1000);
+            if (typeof time === 'string') return time.split('-').reverse().join('.');
+            return dateFormat.format(Date.UTC(time.year, time.month - 1, time.day));
+        };
+        chart.applyOptions({
+            localization: {
+                locale: 'ru-RU',
+                timeFormatter: time => typeof time === 'number' ? crosshairFormat.format(time * 1000) : formatDate(time)
+            },
+            timeScale: {
+                tickMarkFormatter: (time, type) => typeof time === 'number' && type >= 3
+                    ? clockFormat.format(time * 1000)
+                    : formatDate(time)
+            }
+        });
+
+        let position = null;
+        let positionLine = null;
+        let darkTheme = true;
+        let redrawPosition;
+        let revision = -1;
+        let lastTime;
+        let positionRevision = -1;
+        let titleRevision = -1;
+        window.setInstrumentTitle = (id, title) => {
+            if (id < titleRevision) return;
+            titleRevision = id;
+            instrumentTitle.textContent = title;
+            instrumentTitle.hidden = title === '';
+        };
+
+        function positionColors() {
+            if (darkTheme) return position.isShort
+                ? { ink: '#EE478C', fill: '#422137' } : { ink: '#19B8A2', fill: '#183530' };
+            return position.isShort
+                ? { ink: '#872543', fill: '#FFE2E9' } : { ink: '#205443', fill: '#D8F3E9' };
+        }
+
+        const positionView = {
+            zOrder: () => 'top',
+            renderer: () => ({
+                draw(target) {
+                    if (!position || lastTime === undefined) return;
+                    const y = candles.priceToCoordinate(position.price);
+                    if (y === null) return;
+                    target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+                        if (y < 0 || y > mediaSize.height) return;
+                        const { ink, fill } = positionColors();
+                        const text = `${position.isShort ? '▼ Шорт' : '▲ Лонг'} · ${position.quantity} шт.`;
+                        context.font = '600 12px "Segoe UI", sans-serif';
+                        context.textBaseline = 'middle';
+                        const width = Math.min(context.measureText(text).width + 20, mediaSize.width - 16);
+                        if (width <= 20) return;
+                        context.beginPath();
+                        context.roundRect(8.5, Math.round(y) - 11.5, width, 23, 6);
+                        context.fillStyle = fill;
+                        context.fill();
+                        context.strokeStyle = ink;
+                        context.lineWidth = 1;
+                        context.stroke();
+                        context.fillStyle = ink;
+                        context.fillText(text, 18, y, width - 18);
+                    });
+                }
+            })
+        };
+        const positionViews = [positionView];
+        candles.attachPrimitive({
+            attached: ({ requestUpdate }) => { redrawPosition = requestUpdate; },
+            paneViews: () => positionViews
+        });
+
+        function updatePositionLine() {
+            if (!position) {
+                if (positionLine) candles.removePriceLine(positionLine);
+                positionLine = null;
+            } else {
+                const { ink, fill } = positionColors();
+                const options = {
+                    price: position.price, color: ink, lineStyle: LightweightCharts.LineStyle.Dashed,
+                    lineWidth: 1, axisLabelVisible: true, axisLabelColor: fill, axisLabelTextColor: ink
+                };
+                if (positionLine) positionLine.applyOptions(options);
+                else positionLine = candles.createPriceLine(options);
+            }
+            redrawPosition?.();
+        }
+        window.setPositionMarker = (id, marker) => {
+            if (id < positionRevision) return;
+            positionRevision = id;
+            position = marker;
+            updatePositionLine();
+        };
+
+        window.setTheme = dark => {
+            darkTheme = dark;
+            const [background, text, line, up, down] = dark
+                ? ['#130D19', '#F7EFF8', '#292034', '#19B8A2', '#EE478C']
+                : ['#FFF8F4', '#2E2535', '#E6D9E3', '#205443', '#872543'];
+            document.body.style.backgroundColor = background;
+            const palette = document.body.style;
+            palette.setProperty('--chart-background', background);
+            palette.setProperty('--chart-text', text);
+            palette.setProperty('--chart-up', up);
+            palette.setProperty('--chart-down', down);
+            chart.applyOptions({
+                layout: { background: { type: 'solid', color: background }, textColor: text },
+                grid: { vertLines: { color: line }, horzLines: { color: line } },
+                rightPriceScale: { borderColor: line },
+                timeScale: { borderColor: line }
+            });
+            candles.applyOptions({
+                upColor: up, downColor: down, borderUpColor: up, borderDownColor: down,
+                wickUpColor: up, wickDownColor: down
+            });
+            updatePositionLine();
+        };
+        window.setTheme(true);
+
+        window.setCandles = (id, rows, intraday, preserveRange = false) => {
+            if (id < revision) return;
+            revision = id;
+            const range = preserveRange ? chart.timeScale().getVisibleRange() : null;
+            const precision = rows.reduce((max, row) => Math.max(max,
+                ...[row.open, row.high, row.low, row.close].map(value => {
+                    const [mantissa, exponent = '0'] = String(value).split('e');
+                    return (mantissa.split('.')[1]?.length ?? 0) - Number(exponent);
+                })), 2);
+            candles.applyOptions({ priceFormat: { type: 'price', precision, minMove: 10 ** -precision } });
+            chart.applyOptions({ timeScale: { timeVisible: intraday } });
+            candles.setData(rows);
+            showOhlc(undefined);
+            lastTime = rows.at(-1)?.time;
+            if (rows.length && range) chart.timeScale().setVisibleRange(range);
+            else if (rows.length) chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, rows.length - 100), to: rows.length + 3 });
+        };
+        window.updateCandle = (id, row) => {
+            if (id !== revision || (lastTime !== undefined && row.time < lastTime)) return;
+            candles.update(row);
+            lastTime = row.time;
+            if (hoveredTime === row.time) showOhlc(row);
+        };
+    </script>
+</body>
+</html>

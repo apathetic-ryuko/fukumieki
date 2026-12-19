@@ -1,0 +1,247 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Animation;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+
+namespace Fukumieki;
+
+internal enum MascotConfirmationResult
+{
+    Confirmed,
+    Cancelled,
+    Unavailable
+}
+
+internal enum MascotAlertTone
+{
+    Warning,
+    Critical,
+    Fatal
+}
+
+public sealed partial class MascotSpeechBubble : UserControl
+{
+    private static readonly TimeSpan DefaultReadingTime = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan FadeDuration = TimeSpan.FromMilliseconds(280);
+    private readonly DispatcherTimer _readingTime = new();
+    private CancellationTokenSource? _fadeOut;
+    private TaskCompletionSource<MascotConfirmationResult>? _confirmation;
+    private CancellationToken _confirmationToken;
+    private CancellationTokenRegistration _confirmationCancellation;
+    private Control? _returnFocus;
+
+    public MascotSpeechBubble()
+    {
+        InitializeComponent();
+        _readingTime.Tick += (_, _) => Dismiss();
+    }
+
+    internal void SetCompact(bool compact)
+    {
+        SpeechLayout.RowDefinitions[0].Height = SpeechChrome.RowDefinitions[0].Height = new GridLength(compact ? 36 : 0);
+        SpeechLayout.RowDefinitions[2].Height = SpeechChrome.RowDefinitions[2].Height = new GridLength(compact ? 0 : 24);
+        SideTail.IsVisible = compact;
+        BottomTail.IsVisible = !compact;
+    }
+
+    internal bool TryShowMessage(string text, TimeSpan? duration = null)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        var readingTime = duration ?? DefaultReadingTime;
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(readingTime, TimeSpan.Zero, nameof(duration));
+        if (_confirmation is not null || TopLevel.GetTopLevel(this) is null) return false;
+        ShowSpeech(text, interactive: false);
+        _readingTime.Interval = readingTime;
+        _readingTime.Start();
+        return true;
+    }
+
+    internal Task<MascotConfirmationResult> ConfirmAsync(string text, string confirmLabel, string cancelLabel,
+        Control returnFocus, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cancelLabel);
+        return ShowPromptAsync(text, confirmLabel, cancelLabel, returnFocus, cancellationToken);
+    }
+
+    internal Task<MascotConfirmationResult> ShowAlertAsync(string text, Control returnFocus, MascotAlertTone tone) =>
+        ShowPromptAsync(text, "Хорошо", null, returnFocus, CancellationToken.None, tone);
+
+    internal bool TryEscalateAlert(string text, MascotAlertTone tone)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        if (_confirmation is null || _fadeOut is not null || !Classes.Contains("alert")) return false;
+
+        SetAlertTone(tone);
+        SpeechText.Text = text;
+        SpeechScroll.Offset = default;
+        return true;
+    }
+
+    private Task<MascotConfirmationResult> ShowPromptAsync(string text, string confirmLabel, string? cancelLabel,
+        Control returnFocus, CancellationToken cancellationToken, MascotAlertTone? tone = null)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        ArgumentException.ThrowIfNullOrWhiteSpace(confirmLabel);
+        if (cancellationToken.IsCancellationRequested) return Task.FromResult(MascotConfirmationResult.Cancelled);
+        if (_confirmation is not null || TopLevel.GetTopLevel(this) is null)
+            return Task.FromResult(MascotConfirmationResult.Unavailable);
+
+        var confirmation = new TaskCompletionSource<MascotConfirmationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _confirmation = confirmation;
+        _confirmationToken = cancellationToken;
+        _confirmationCancellation = cancellationToken.Register(() => Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(_confirmation, confirmation)) Dismiss(MascotConfirmationResult.Cancelled);
+        }));
+        _returnFocus = returnFocus;
+        ConfirmButton.Content = confirmLabel;
+        CancelButton.Content = cancelLabel;
+        var isAlert = cancelLabel is null;
+        CancelButton.IsVisible = !isAlert;
+        ShowSpeech(text, interactive: true, tone);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!ReferenceEquals(_confirmation, confirmation) || cancellationToken.IsCancellationRequested ||
+                TopLevel.GetTopLevel(this) is not Window window) return;
+            if (!window.IsActive) window.Activate();
+            (isAlert ? ConfirmButton : CancelButton).Focus(NavigationMethod.Tab);
+        }, DispatcherPriority.Background);
+        return confirmation.Task;
+    }
+
+    private void SetAlertTone(MascotAlertTone? tone)
+    {
+        Classes.Set("alert", tone is not null);
+        Classes.Set("warning", tone == MascotAlertTone.Warning);
+        Classes.Set("fatal", tone == MascotAlertTone.Fatal);
+    }
+
+    private void ShowSpeech(string text, bool interactive, MascotAlertTone? tone = null)
+    {
+        _readingTime.Stop();
+        StopFade();
+        SetAlertTone(tone);
+        AutomationProperties.SetLiveSetting(SpeechText,
+            tone is not null ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
+        SpeechText.Text = text;
+        SpeechText.MaxLines = interactive ? 0 : 4;
+        SpeechText.TextTrimming = interactive ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+        SpeechScroll.VerticalScrollBarVisibility = interactive ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        SpeechScroll.Focusable = interactive;
+        SpeechScroll.Offset = default;
+        Actions.IsVisible = Actions.IsEnabled = interactive;
+        IsHitTestVisible = interactive;
+        IsVisible = true;
+        Opacity = 1;
+    }
+
+    internal bool Dismiss()
+    {
+        if (IsVisible && Classes.Contains("alert")) return true;
+        return Dismiss(MascotConfirmationResult.Cancelled);
+    }
+
+    private bool Dismiss(MascotConfirmationResult result)
+    {
+        if (!IsVisible) return false;
+        if (_fadeOut is not null) return true;
+        var restoreFocus = IsKeyboardFocusWithin;
+        _readingTime.Stop();
+        Actions.IsEnabled = IsHitTestVisible = false;
+        SpeechScroll.Focusable = false;
+        _ = FadeOutAsync(result, restoreFocus);
+        return true;
+    }
+
+    private async Task FadeOutAsync(MascotConfirmationResult result, bool restoreFocus)
+    {
+        using var fade = new CancellationTokenSource();
+        _fadeOut = fade;
+        var animation = new Animation
+        {
+            Duration = FadeDuration,
+            FillMode = FillMode.Forward,
+            Children =
+            {
+                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(OpacityProperty, 1d) } },
+                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(OpacityProperty, 0d) } }
+            }
+        };
+        try
+        {
+            await animation.RunAsync(this, fade.Token);
+        }
+        catch (OperationCanceledException) when (fade.IsCancellationRequested)
+        {
+            return;
+        }
+        if (!ReferenceEquals(_fadeOut, fade)) return;
+        _fadeOut = null;
+        FinishDismissal(result, restoreFocus);
+    }
+
+    private void FinishDismissal(MascotConfirmationResult result, bool restoreFocus)
+    {
+        HideSpeech();
+        CompleteConfirmation(result, restoreFocus);
+    }
+
+    private void StopFade()
+    {
+        var fade = _fadeOut;
+        _fadeOut = null;
+        fade?.Cancel();
+    }
+
+    internal void Reset()
+    {
+        HideSpeech();
+        CompleteConfirmation(MascotConfirmationResult.Cancelled, restoreFocus: false);
+    }
+
+    private void HideSpeech()
+    {
+        _readingTime.Stop();
+        StopFade();
+        IsVisible = IsHitTestVisible = false;
+        Opacity = 0;
+    }
+
+    private void CompleteConfirmation(MascotConfirmationResult result, bool restoreFocus)
+    {
+        var confirmation = _confirmation;
+        _confirmation = null;
+        _confirmationToken = default;
+        _confirmationCancellation.Dispose();
+        _confirmationCancellation = default;
+        var returnFocus = _returnFocus;
+        _returnFocus = null;
+        if (restoreFocus) returnFocus?.Focus();
+        confirmation?.SetResult(result);
+    }
+
+    private void Cancel(object? sender, RoutedEventArgs e) => Dismiss();
+
+    private void Confirm(object? sender, RoutedEventArgs e)
+    {
+        if (_confirmation is not null)
+            Dismiss(_confirmationToken.IsCancellationRequested
+                ? MascotConfirmationResult.Cancelled : MascotConfirmationResult.Confirmed);
+    }
+
+    private void KeepWindowInPlace(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) e.Handled = true;
+    }
+
+}

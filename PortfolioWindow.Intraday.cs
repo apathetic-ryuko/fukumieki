@@ -7,49 +7,110 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
-using Avalonia.Media;
+using Avalonia.Platform;
+using Avalonia.Threading;
 
 namespace Fukumieki;
 
 public sealed partial class PortfolioWindow
 {
     private IntradayPanel? _intraday;
-    private Window? _floatingPanel;
+    private MascotWindow? _floatingPanel;
     private CancellationTokenSource? _polling;
+    private bool _pollingTracksProfit;
+    private bool _mascotReady;
+    private PixelPoint? _lastDockedOrigin;
+    private decimal? _dailyProfit;
+    private DateOnly _dailyProfitDay;
+    private IntradayEstimate? _intradayEstimate;
+    private DateOnly _intradayEstimateDay;
+    private bool _loadingDaily = true;
 
     private void UpdateIntraday()
     {
-        var visible = !_closed && (AccountViews.SelectedIndex == 2 || UnpinPanel.IsChecked == true);
-        MascotToggle.IsEnabled = !visible;
-        if (visible && _intraday is null)
+        var visible = !_closed && MascotToggle.IsChecked == true;
+        MascotOptions.IsEnabled = visible;
+        if (!_mascotReady) return;
+
+        if (!visible)
         {
-            _mascot?.Hide();
-            _intraday = new IntradayPanel();
             StartIntraday();
-        }
-        else if (!visible && _intraday is not null)
-        {
-            StopIntraday();
-            _intraday = null;
+            _intraday?.ResetSpeech();
             CloseFloatingPanel();
-            if (!_closed && MascotToggle.IsChecked == true) _mascot?.Show();
+            ArrangeIntraday();
+            return;
         }
-        ArrangeIntraday();
+
+        var panel = _intraday ??= CreateIntradayPanel();
+        StartIntraday();
+
+        var pinned = PinPanel.IsChecked == true && AccountViews.SelectedIndex == 2;
+        if (pinned)
+        {
+            CloseFloatingPanel();
+            ArrangeIntraday();
+        }
+        else
+        {
+            // Capture the docked location before removing the panel from the visual tree.
+            var dockedOrigin = panel.Parent == IntradayDock
+                ? (TopLevel.GetTopLevel(panel) is null ? _lastDockedOrigin : panel.GetVisibleOrigin()) : null;
+            ArrangeIntraday();
+            ShowFloatingPanel(panel, dockedOrigin);
+        }
+        TryShowDailyLossAlert();
+    }
+
+    private IntradayPanel CreateIntradayPanel()
+    {
+        var panel = new IntradayPanel();
+        panel.HideRequested += () => MascotToggle.IsChecked = false;
+        return panel;
+    }
+
+    private void TalkToMascot(object? sender, RoutedEventArgs e) => _intraday?.Talk();
+
+    internal bool TryShowMascotMessage(string text, TimeSpan? duration = null)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        return MascotToggle.IsChecked == true && !_closed && _intraday?.TryShowMessage(text, duration) == true;
+    }
+
+    internal Task<MascotConfirmationResult> ConfirmWithMascotAsync(string text, string confirmLabel,
+        string cancelLabel = "Отмена", CancellationToken cancellationToken = default)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        if (cancellationToken.IsCancellationRequested) return Task.FromResult(MascotConfirmationResult.Cancelled);
+        return MascotToggle.IsChecked == true && !_closed && _intraday is { } panel
+            ? panel.ConfirmAsync(text, confirmLabel, cancelLabel, cancellationToken)
+            : Task.FromResult(MascotConfirmationResult.Unavailable);
     }
 
     private void ArrangeIntraday()
     {
-        var pinned = _intraday is not null && UnpinPanel.IsChecked != true;
-        var compact = pinned && ClientSize.Width < 980;
+        var pinned = !_closed && MascotToggle.IsChecked == true && _intraday is not null &&
+            PinPanel.IsChecked == true && AccountViews.SelectedIndex == 2;
+        var requestedScale = IntradayScale.Value / 100;
+        var availableWidth = Math.Max(1, ClientSize.Width - 264);
+        var availableHeight = Math.Max(1, ClientSize.Height - 56);
+        var compact = pinned && (ClientSize.Width < 980 ||
+            ClientSize.Width - IntradayPanel.MascotSize * requestedScale < 540 ||
+            (IntradayPanel.FloatingHeight * requestedScale > availableHeight &&
+             IntradayPanel.CompactWidth * requestedScale <= availableWidth));
         var portfolio = AccountViews.SelectedIndex == 0;
-        var width = compact ? Math.Clamp(Math.Round(ClientSize.Width * 0.525), 336, 448)
-            : Math.Clamp(ClientSize.Width - 660, 320, 400);
+        var baseWidth = compact ? IntradayPanel.CompactWidth : IntradayPanel.MascotSize;
+        var baseHeight = compact ? IntradayPanel.CompactHeight : IntradayPanel.FloatingHeight;
+        var scale = pinned ? Math.Min(requestedScale, Math.Min(availableWidth / baseWidth, availableHeight / baseHeight)) : 1;
+        var width = Math.Ceiling(baseWidth * scale);
         IntradayDock.IsVisible = pinned;
-        IntradayDock.VerticalAlignment = compact ? VerticalAlignment.Top : VerticalAlignment.Stretch;
+        IntradayDock.VerticalAlignment = VerticalAlignment.Top;
+        Grid.SetRowSpan(IntradayDock, pinned && !compact ? 2 : 1);
+        Grid.SetColumnSpan(IntradayChart, pinned && !compact ? 1 : 2);
+        IntradayChart.Height = Math.Max(280, ClientSize.Height - (compact ? Math.Max(300, baseHeight * scale + 115) : 325));
         if (pinned)
         {
             IntradayDock.Width = width;
-            _intraday!.SetLayout(compact, width, ClientSize.Height - 56);
+            _intraday!.SetLayout(compact, scale, ShowDailyPanel.IsChecked == true);
             if (_intraday.Parent != IntradayDock) IntradayDock.Children.Add(_intraday);
         }
         else
@@ -62,58 +123,72 @@ public sealed partial class PortfolioWindow
         AccountHeader.HorizontalAlignment = portfolio ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
         AccountPanel.Margin = portfolio ? new Thickness(24, 16) : new Thickness(8, 4);
         if (_viewScroll is null || _viewBody is null) return;
-        _viewScroll.Margin = new Thickness(0, 0, pinned ? width + 12 : 0, 0);
         _viewScroll.VerticalScrollBarVisibility = AccountViews.SelectedIndex == 1
             ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         _viewBody.Margin = portfolio ? new Thickness(24, 16, 24, 24) : new Thickness(24, 8, 24, 12);
         _viewBody.RowSpacing = portfolio ? 16 : 8;
-        var available = ClientSize.Deflate(_viewScroll.Margin).Deflate(_viewBody.Margin)
-            .Deflate(AccountHeader.BorderThickness).Deflate(AccountPanel.Margin);
-        AccountPicker.MinWidth = compact ? Math.Min(312, available.Width) : 312;
     }
 
-    private void ToggleUnpin(object? sender, RoutedEventArgs e)
+    private void ShowFloatingPanel(IntradayPanel panel, PixelPoint? dockedOrigin)
     {
-        if (_intraday is not { } panel) return;
-        if (UnpinPanel.IsChecked != true)
+        var showBubble = ShowDailyPanel.IsChecked == true;
+        var right = this.PointToScreen(new Point(ClientSize.Width + 8, ClientSize.Height / 2));
+        var existing = _floatingPanel;
+        var screen = (existing is not null ? Screens.ScreenFromWindow(existing) : Screens.ScreenFromPoint(dockedOrigin ?? right))
+            ?? Screens.ScreenFromWindow(this);
+        var scale = IntradayScale.Value / 100;
+        if (screen is not null)
+            scale = Math.Min(scale, Math.Min(
+                screen.WorkingArea.Width / (screen.Scaling * IntradayPanel.MascotSize),
+                screen.WorkingArea.Height / (screen.Scaling * IntradayPanel.FloatingHeight)));
+
+        panel.SetLayout(false, scale, showBubble);
+        var width = IntradayPanel.MascotSize * scale;
+        var height = IntradayPanel.FloatingHeight * scale;
+        if (existing is not null)
         {
-            CloseFloatingPanel();
-            UpdateIntraday();
+            // Toggling the bubble alone leaves the native window bounds fixed.
+            if (Math.Abs(existing.Width - width) > 0.5 || Math.Abs(existing.Height - height) > 0.5)
+            {
+                existing.Width = width;
+                existing.Height = height;
+                existing.Position = FitInWorkingArea(existing, existing.Position, screen);
+            }
             return;
         }
 
-        var origin = panel.PointToScreen(default);
-        ArrangeIntraday();
-        var window = new Window
+        var window = new MascotWindow
         {
-            Title = "Fukumieki · Daily P&L", Width = 320, Height = 542,
-            CanResize = false, ShowActivated = false, ShowInTaskbar = false, Topmost = true,
-            WindowDecorations = WindowDecorations.None, Background = Brushes.Transparent,
-            TransparencyLevelHint = [WindowTransparencyLevel.Transparent],
+            Width = width,
+            Height = height,
+            Topmost = MascotTopmostToggle.IsChecked == true,
             Content = panel
         };
-        panel.SetLayout(false, window.Width, window.Height);
-        if (Screens.ScreenFromWindow(this) is { } screen)
-        {
-            var area = screen.WorkingArea;
-            var size = PixelSize.FromSize(new Size(window.Width, window.Height), screen.Scaling);
-            origin = new PixelPoint(Math.Clamp(origin.X, area.X, Math.Max(area.X, area.Right - size.Width)),
-                Math.Clamp(origin.Y, area.Y, Math.Max(area.Y, area.Bottom - size.Height)));
-        }
-        window.Position = origin;
-        window.PointerPressed += (_, args) =>
-        {
-            if (args.GetCurrentPoint(window).Properties.IsLeftButtonPressed) window.BeginMoveDrag(args);
-        };
+        var screenScale = screen?.Scaling ?? RenderScaling;
+        var originBesideWindow = new PixelPoint(right.X, right.Y - (int)Math.Round(height * screenScale / 2));
+        var originOnScreen = dockedOrigin is { } docked && !showBubble
+            ? new PixelPoint(docked.X, docked.Y - (int)Math.Round(IntradayPanel.BubbleHeight * scale * screenScale))
+            : dockedOrigin ?? originBesideWindow;
+        window.Position = FitInWorkingArea(window, originOnScreen, screen);
         window.Closed += (_, _) =>
         {
             if (_floatingPanel != window) return;
             window.Content = null;
             _floatingPanel = null;
-            UnpinPanel.IsChecked = false;
+            MascotToggle.IsChecked = false;
         };
         _floatingPanel = window;
         window.Show();
+    }
+
+    private static PixelPoint FitInWorkingArea(Window window, PixelPoint origin, Screen? screen)
+    {
+        if (screen is null) return origin;
+        var area = screen.WorkingArea;
+        var size = PixelSize.FromSize(new Size(window.Width, window.Height), screen.Scaling);
+        return new PixelPoint(
+            Math.Clamp(origin.X, area.X, Math.Max(area.X, area.Right - size.Width)),
+            Math.Clamp(origin.Y, area.Y, Math.Max(area.Y, area.Bottom - size.Height)));
     }
 
     private void CloseFloatingPanel()
@@ -124,60 +199,80 @@ public sealed partial class PortfolioWindow
         window.Close();
     }
 
-    private void StopIntraday()
+    private void StopIntraday(bool resetDisplay = true)
     {
         _polling?.Cancel();
         _polling?.Dispose();
         _polling = null;
+        if (!resetDisplay) return;
+        _dailyProfit = null;
+        _intradayEstimate = null;
+        _loadingDaily = true;
         _intraday?.Display(null, null, "Загрузка…");
     }
 
-    private void StartIntraday(BrokerPortfolio? initial = null)
+    private void StartIntraday(BrokerPortfolio? initial = null, DateOnly? initialDay = null)
     {
-        if (_intraday is not { } panel || _polling is not null || _closed) return;
+        var panel = _intraday;
+        var trackProfit = panel is not null && MascotToggle.IsChecked == true;
+        if (_closed || (!trackProfit && AccountViews.SelectedIndex != 2))
+        {
+            StopIntraday(resetDisplay: false);
+            return;
+        }
+        if (_polling is not null && _pollingTracksProfit == trackProfit) return;
+        StopIntraday(resetDisplay: false);
         if (_brokerRequest is not null)
         {
-            panel.Display(null, null, "Загрузка…");
+            if (trackProfit) panel!.Display(null, null, "Загрузка…");
             return;
         }
         if (_broker is not { } broker || AccountPicker.SelectedItem is not PortfolioAccount account)
         {
-            panel.Display(null, null, "Нет подключения");
+            if (trackProfit) panel!.Display(null, null, "Нет подключения");
             return;
         }
 
         _polling = new CancellationTokenSource();
+        _pollingTracksProfit = trackProfit;
         var token = _polling.Token;
-        decimal? daily = null;
-        IntradayEstimate? estimate = null;
-        var loading = true;
         var retryAfter = DateTimeOffset.MinValue;
 
-        void Render() => panel.Display(daily, estimate, loading ? "Загрузка…" :
-            daily is null || estimate?.Unrealized is null ? "Нет данных" : null);
+        void Render()
+        {
+            if (!trackProfit) return;
+            var daily = _dailyProfitDay == TradeCalendar.MoscowDate(DateTimeOffset.UtcNow) ? _dailyProfit : null;
+            panel!.Display(daily, _intradayEstimate, _loadingDaily ? "Загрузка…" :
+                daily is null || _intradayEstimate?.Unrealized is null ? "Нет данных" : null);
+            CheckDailyLossLimit();
+        }
 
         Render();
         // Keep portfolio prices live even while loading several years of executions for the first time.
-        _ = PollAsync(async day =>
+        if (trackProfit) _ = PollAsync(async day =>
         {
             var value = await Task.Run(() => broker.GetDailyProfitAsync(account, day, token), token);
             token.ThrowIfCancellationRequested();
-            daily = day == TradeCalendar.MoscowDate(DateTimeOffset.UtcNow) ? value : null;
-            loading = false;
-        }, () => { daily = null; loading = false; });
+            _dailyProfitDay = day;
+            _dailyProfit = value;
+            _loadingDaily = false;
+        }, () => { _dailyProfit = null; _loadingDaily = false; }, TimeSpan.FromSeconds(10));
 
         _ = PollAsync(async day =>
         {
-            var portfolio = initial ?? await broker.GetPortfolioAsync(account.Id, token);
+            var portfolio = initialDay == day ? initial : null;
+            portfolio ??= trackProfit
+                ? await broker.GetIntradayPortfolioAsync(account.Id, token)
+                : await broker.GetPortfolioAsync(account.Id, token);
             initial = null;
-            var result = await IntradayEstimate.FromPortfolioAsync(portfolio, day, token);
+            var result = trackProfit ? await IntradayEstimate.FromPortfolioAsync(portfolio, day, token) : null;
             token.ThrowIfCancellationRequested();
-            estimate = result;
-            account.UpdateValuation(portfolio.Valuation);
-            ShowPositions(portfolio.Positions);
-        }, () => estimate = null);
+            _intradayEstimate = result;
+            _intradayEstimateDay = day;
+            ApplyPortfolio(account, portfolio, day);
+        }, () => _intradayEstimate = null, TimeSpan.FromSeconds(trackProfit ? 1 : 5));
 
-        async Task PollAsync(Func<DateOnly, Task> update, Action clear)
+        async Task PollAsync(Func<DateOnly, Task> update, Action clear, TimeSpan interval)
         {
             try
             {
@@ -196,13 +291,14 @@ public sealed partial class PortfolioWindow
                     }
                     catch (Exception error) when (error is BrokerRequestException or TradeCalendarException or OverflowException)
                     {
+                        token.ThrowIfCancellationRequested();
                         clear();
                         if (error is BrokerRequestException { Failure: BrokerFailure.Throttled })
                             retryAfter = DateTimeOffset.UtcNow.AddMinutes(1);
                     }
                     token.ThrowIfCancellationRequested();
                     Render();
-                    var delay = TimeSpan.FromSeconds(10) - Stopwatch.GetElapsedTime(started);
+                    var delay = interval - Stopwatch.GetElapsedTime(started);
                     if (delay > TimeSpan.Zero) await Task.Delay(delay, token);
                 }
             }

@@ -8,12 +8,19 @@ internal interface IPortfolioBroker : IDisposable
 {
     Task<PortfolioAccount[]> GetAccountsAsync(CancellationToken cancellation);
     Task<BrokerPortfolio> GetPortfolioAsync(string accountId, CancellationToken cancellation);
+    Task<BrokerPortfolio> GetIntradayPortfolioAsync(string accountId, CancellationToken cancellation) =>
+        GetPortfolioAsync(accountId, cancellation);
     Task<decimal> GetDailyProfitAsync(PortfolioAccount account, DateOnly day, CancellationToken cancellation);
     Task<TradeMonth> GetTradeMonthAsync(PortfolioAccount account, DateOnly month, bool refresh, CancellationToken cancellation);
     Task<UsdRate?> GetIndicativeUsdRateAsync(CancellationToken cancellation);
 }
 
-internal sealed record BrokerPortfolio(PortfolioAmount? Valuation, PortfolioPosition[] Positions);
+internal sealed record BrokerPortfolio(PortfolioAmount? Valuation, PortfolioPosition[] Positions)
+{
+    public PositionQuote? SinglePositionQuote { get; init; }
+}
+
+internal sealed record PositionQuote(PortfolioAmount Price, DateTimeOffset Time);
 
 internal sealed class BrokerCredentials(string? providerId, string token)
 {

@@ -9,18 +9,22 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Styling;
+using Avalonia.Threading;
 
 namespace Fukumieki;
 
 public sealed partial class PortfolioWindow : Window
 {
+    private const uint WmPowerBroadcast = 0x0218;
+    private const int PbtApmResumeAutomatic = 0x0012;
     private static readonly PortfolioPosition[] DemoPositions =
     [
         new("SBER", "Сбербанк", PortfolioAssetKind.Share, 100m, new(300m, "₽"), new(300m, "₽"), new(0m, "₽"))
     ];
 
     private readonly LocalSettingsStore _settings;
-    private MascotWindow? _mascot;
+    private WindowsSleepRequest? _sleepRequest;
+    private bool _sleepPreferenceSaveFailed;
     private bool _isTokenDialogOpen;
     private bool _hasSavedApiToken;
     private bool _closed;
@@ -28,6 +32,7 @@ public sealed partial class PortfolioWindow : Window
     private BrokerProvider _provider = BrokerProviders.Default;
     private IPortfolioBroker? _broker;
     private CancellationTokenSource? _brokerRequest;
+    private readonly Dictionary<string, IReadOnlyList<PortfolioPosition>> _positionsByAccount = new(StringComparer.Ordinal);
     private CancellationTokenSource _calendarLifetime = new();
     private ScrollViewer? _viewScroll;
     private Grid? _viewBody;
@@ -40,7 +45,24 @@ public sealed partial class PortfolioWindow : Window
     {
         _settings = settings;
         InitializeComponent();
-        var (savedAccountId, hasSavedApiToken, useDarkTheme) = ReadPreferences();
+        var (savedAccountId, hasSavedApiToken, useDarkTheme, showMascot, preventSleep, intradayScale, mascotTopmost,
+            dailyLossLimit, fatalLossLimit) = ReadPreferences();
+        MascotToggle.IsChecked = showMascot;
+        MascotTopmostToggle.IsChecked = mascotTopmost;
+        MascotTopmostToggle.IsCheckedChanged += ChangeMascotTopmost;
+        IntradayScale.Value = intradayScale;
+        IntradayScaleValue.Text = $"{intradayScale}%";
+        _dailyLossLimit = dailyLossLimit;
+        _fatalLossLimit = fatalLossLimit;
+        BindRiskLimitInput(DailyLossLimitInput, dailyLossLimit, LocalSettingsStore.MaxDailyLossLimit, () =>
+            CommitRiskLimit(DailyLossLimitInput, ref _dailyLossLimit, _settings.SaveDailyLossLimit,
+                "Не удалось сохранить дневной лимит убытка."));
+        BindRiskLimitInput(FatalLossLimitInput, fatalLossLimit, LocalSettingsStore.MaxFatalLossLimit, () =>
+            CommitRiskLimit(FatalLossLimitInput, ref _fatalLossLimit, _settings.SaveFatalLossLimit,
+                "Не удалось сохранить критический лимит убытка."));
+        PreventSleepToggle.IsEnabled = OperatingSystem.IsWindows();
+        PreventSleepToggle.IsChecked = PreventSleepToggle.IsEnabled && preventSleep;
+        PreventSleepToggle.IsCheckedChanged += ChangeSleepPrevention;
         ApplyTheme(useDarkTheme);
         _savedAccountId = savedAccountId;
         _hasSavedApiToken = hasSavedApiToken;
@@ -50,7 +72,7 @@ public sealed partial class PortfolioWindow : Window
         {
             _viewScroll = e.NameScope.Find<ScrollViewer>("AccountViewScroll");
             _viewBody = e.NameScope.Find<Grid>("AccountViewBody");
-            UpdateIntraday();
+            ArrangeIntraday();
         };
         AccountViews.SelectionChanged += (_, e) =>
         {
@@ -59,13 +81,66 @@ public sealed partial class PortfolioWindow : Window
             AccountPicker.IsDropDownOpen = false;
             CalendarView.SetActive(AccountViews.SelectedIndex == 1);
             UpdateIntraday();
+            if (AccountViews.SelectedIndex == 2) InitializeIntradayChart();
             if (_viewScroll is not null) _viewScroll.Offset = default;
         };
         SizeChanged += (_, _) => ArrangeIntraday();
-        UnpinPanel.IsCheckedChanged += ToggleUnpin;
+        IntradayDock.LayoutUpdated += (_, _) =>
+        {
+            if (_intraday is { } panel && panel.Parent == IntradayDock && TopLevel.GetTopLevel(panel) is not null)
+                _lastDockedOrigin = panel.GetVisibleOrigin();
+        };
+        ShowDailyPanel.IsCheckedChanged += (_, _) => UpdateIntraday();
+        PinPanel.IsCheckedChanged += (_, _) => UpdateIntraday();
+        var saveScale = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+        saveScale.Tick += (_, _) => SaveScale();
+        void SaveScale()
+        {
+            saveScale.Stop();
+            try
+            {
+                _settings.SaveIntradayScale((int)IntradayScale.Value);
+            }
+            catch (Exception error) when (LocalSettingsStore.IsStorageError(error))
+            {
+                if (!_closed) ShowAccountSettingsError("Не удалось сохранить масштаб табло.");
+            }
+        }
+
+        IntradayScale.ValueChanged += (_, _) =>
+        {
+            IntradayScaleValue.Text = $"{IntradayScale.Value:0}%";
+            ArrangeIntraday();
+            if (_floatingPanel is not null && _intraday is { } panel)
+                ShowFloatingPanel(panel, null);
+            saveScale.Stop();
+            saveScale.Start();
+        };
+        MascotToggle.IsCheckedChanged += (_, _) =>
+        {
+            UpdateIntraday();
+            try
+            {
+                _settings.SaveMascotVisibility(MascotToggle.IsChecked == true);
+            }
+            catch (Exception error) when (LocalSettingsStore.IsStorageError(error))
+            {
+                ShowAccountSettingsError("Не удалось сохранить настройку маскота.");
+            }
+        };
+        Opened += (_, _) =>
+        {
+            if (OperatingSystem.IsWindows()) Win32Properties.AddWndProcHookCallback(this, OnPowerBroadcast);
+            ApplySleepPrevention();
+            _mascotReady = true;
+            UpdateIntraday();
+        };
         Closed += (_, _) =>
         {
             _closed = true;
+            if (saveScale.IsEnabled) SaveScale();
+            _sleepRequest?.Dispose();
+            if (OperatingSystem.IsWindows()) Win32Properties.RemoveWndProcHookCallback(this, OnPowerBroadcast);
             UpdateIntraday();
             _brokerRequest?.Cancel();
             _calendarLifetime.Cancel();
@@ -78,6 +153,72 @@ public sealed partial class PortfolioWindow : Window
         {
             Opened += async (_, _) => await ShowTokenDialog(unlock: true);
         }
+    }
+
+    private void ChangeSleepPrevention(object? sender, RoutedEventArgs e)
+    {
+        _sleepPreferenceSaveFailed = false;
+        try
+        {
+            _settings.SavePreventSleep(PreventSleepToggle.IsChecked == true);
+        }
+        catch (Exception error) when (LocalSettingsStore.IsStorageError(error))
+        {
+            _sleepPreferenceSaveFailed = true;
+        }
+        ApplySleepPrevention();
+    }
+
+    private void ChangeMascotTopmost(object? sender, RoutedEventArgs e)
+    {
+        var topmost = MascotTopmostToggle.IsChecked == true;
+        if (_floatingPanel is { } window) window.Topmost = topmost;
+
+        try
+        {
+            _settings.SaveMascotTopmost(topmost);
+        }
+        catch (Exception error) when (LocalSettingsStore.IsStorageError(error))
+        {
+            ShowAccountSettingsError("Не удалось сохранить настройку «Показывать маскота поверх всех окон».");
+        }
+    }
+
+    private void ApplySleepPrevention()
+    {
+        if (_closed) return;
+
+        _sleepRequest?.Dispose();
+        _sleepRequest = null;
+        string? status = null;
+        if (!OperatingSystem.IsWindows())
+        {
+            status = "Эта настройка доступна в Windows.";
+        }
+        else if (PreventSleepToggle.IsChecked == true)
+        {
+            _sleepRequest = WindowsSleepRequest.TryCreate();
+            if (_sleepRequest is null) status = "Не удалось предотвратить автоматический сон Windows.";
+        }
+
+        if (_sleepPreferenceSaveFailed)
+        {
+            const string saveError = "Не удалось сохранить настройку для следующего запуска.";
+            status = status is null ? saveError : $"{status}\n{saveError}";
+        }
+        SleepPreventionStatus.Text = status;
+        SleepPreventionStatus.IsVisible = status is not null;
+        ToolTip.SetTip(SettingsButton, status ?? "Настройки");
+        AutomationProperties.SetHelpText(SettingsButton, status);
+    }
+
+    private IntPtr OnPowerBroadcast(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == WmPowerBroadcast && wParam == PbtApmResumeAutomatic && PreventSleepToggle.IsChecked == true)
+        {
+            Dispatcher.UIThread.Post(ApplySleepPrevention);
+        }
+        return IntPtr.Zero;
     }
 
     private void ApplyTheme(bool useDarkTheme)
@@ -109,14 +250,16 @@ public sealed partial class PortfolioWindow : Window
 
     private async void ChangeAccount(object? sender, SelectionChangedEventArgs e)
     {
-        if (AccountPicker.SelectedItem is null)
+        var account = AccountPicker.SelectedItem as PortfolioAccount;
+        if (AccountPicker.IsEnabled) SelectDailyLossAccount(account);
+        IntradayChart.SetPortfolioPositions([]);
+        if (account is null)
         {
             StopIntraday();
             _intraday?.Display(null, null, "Нет выбранного счёта");
             return;
         }
-        if (AccountPicker.IsEnabled && _broker is { } broker &&
-            AccountPicker.SelectedItem is PortfolioAccount account)
+        if (AccountPicker.IsEnabled && _broker is { } broker)
         {
             SaveActiveAccount(account);
             CalendarView.SetAccount(broker, account, _calendarLifetime.Token);
@@ -127,13 +270,25 @@ public sealed partial class PortfolioWindow : Window
     private void ShowPositions(IReadOnlyList<PortfolioPosition> positions)
     {
         var count = positions.Count;
-        Positions.ItemsSource = positions;
+        if (Positions.ItemsSource is not IEnumerable<PortfolioPosition> current || !current.SequenceEqual(positions))
+            Positions.ItemsSource = positions;
+        PortfolioLoading.IsVisible = false;
+        PortfolioRows.IsEnabled = true;
         TableHeader.IsVisible = count > 0;
         PositionCount.IsVisible = count > 0;
         PositionCount.Text = $"Позиций: {count}";
         PortfolioStatus.IsVisible = count == 0;
         PortfolioStatusText.Text = "Нет открытых позиций";
         RetryBrokerButton.IsVisible = false;
+    }
+
+    private void ApplyPortfolio(PortfolioAccount account, BrokerPortfolio portfolio, DateOnly valuationDay)
+    {
+        account.UpdateValuation(portfolio.Valuation);
+        _intradayValuationPeaks.Observe(_provider.AccountKey(account.Id), valuationDay, portfolio.Valuation);
+        _positionsByAccount[account.Id] = portfolio.Positions;
+        ShowPositions(portfolio.Positions);
+        if (AccountViews.SelectedIndex == 2) InitializeIntradayChart();
     }
 
     private void ShowPortfolioStatus(string message, bool retry = false)
@@ -150,6 +305,7 @@ public sealed partial class PortfolioWindow : Window
         AccountPicker.ItemsSource = null;
         CalendarView.SetAccount(broker, null, _calendarLifetime.Token);
         ShowPortfolioStatus("Загружаем счета и оценки …");
+        var valuationDay = TradeCalendar.MoscowDate(DateTimeOffset.UtcNow);
         var accounts = await RunBrokerRequestAsync(broker.GetAccountsAsync, "Не удалось загрузить счета.");
         if (accounts is null || _closed || !ReferenceEquals(_broker, broker))
         {
@@ -163,6 +319,9 @@ public sealed partial class PortfolioWindow : Window
             ShowPortfolioStatus("Нет доступных брокерских счетов", retry: true);
             return;
         }
+
+        foreach (var account in accounts)
+            _intradayValuationPeaks.Observe(_provider.AccountKey(account.Id), valuationDay, account.ValuationAmount);
 
         var selected = accounts.FirstOrDefault(account =>
             _provider.AccountKey(account.Id) == _savedAccountId ||
@@ -178,7 +337,14 @@ public sealed partial class PortfolioWindow : Window
     private async Task LoadPositionsAsync(IPortfolioBroker broker, PortfolioAccount account)
     {
         StopIntraday();
-        ShowPortfolioStatus("Загружаем позиции …");
+        if (_positionsByAccount.TryGetValue(account.Id, out var positions))
+            ShowPositions(positions);
+        else
+        {
+            PortfolioRows.IsEnabled = false;
+            PortfolioLoading.IsVisible = true;
+        }
+        var valuationDay = TradeCalendar.MoscowDate(DateTimeOffset.UtcNow);
         var portfolio = await RunBrokerRequestAsync(cancellation => broker.GetPortfolioAsync(account.Id, cancellation),
             "Не удалось загрузить позиции.");
         if (!_closed && ReferenceEquals(_broker, broker) && _brokerRequest is null &&
@@ -186,10 +352,9 @@ public sealed partial class PortfolioWindow : Window
         {
             if (portfolio is not null)
             {
-                account.UpdateValuation(portfolio.Valuation);
-                ShowPositions(portfolio.Positions);
+                ApplyPortfolio(account, portfolio, valuationDay);
             }
-            StartIntraday(portfolio);
+            StartIntraday(portfolio, valuationDay);
         }
     }
 
@@ -248,7 +413,8 @@ public sealed partial class PortfolioWindow : Window
         }
     }
 
-    private (string? ActiveAccountId, bool HasApiToken, bool UseDarkTheme) ReadPreferences()
+    private (string? ActiveAccountId, bool HasApiToken, bool UseDarkTheme, bool ShowMascot, bool PreventSleep,
+        int IntradayScale, bool MascotTopmost, int DailyLossLimit, int FatalLossLimit) ReadPreferences()
     {
         try
         {
@@ -257,7 +423,9 @@ public sealed partial class PortfolioWindow : Window
         catch (Exception error) when (LocalSettingsStore.IsStorageError(error))
         {
             ShowAccountSettingsError("Не удалось прочитать локальный конфиг.");
-            return (null, false, LocalSettingsStore.DefaultUseDarkTheme);
+            return (null, false, LocalSettingsStore.DefaultUseDarkTheme, true, LocalSettingsStore.DefaultPreventSleep,
+                LocalSettingsStore.DefaultIntradayScale, true, LocalSettingsStore.DefaultDailyLossLimit,
+                LocalSettingsStore.DefaultFatalLossLimit);
         }
     }
 
@@ -338,7 +506,9 @@ public sealed partial class PortfolioWindow : Window
 
     private void DisconnectBroker()
     {
+        IntradayChart.SetSource(null);
         StopIntraday();
+        _positionsByAccount.Clear();
         _brokerRequest?.Cancel();
         _calendarLifetime.Cancel();
         _calendarLifetime.Dispose();
@@ -346,6 +516,21 @@ public sealed partial class PortfolioWindow : Window
         _broker?.Dispose();
         _broker = null;
         _intraday?.Display(null, null, "Нет подключения");
+    }
+
+    private void InitializeIntradayChart()
+    {
+        IntradayChart.SetSource(_broker as IInstrumentChartData);
+        if (AccountPicker.SelectedItem is not PortfolioAccount account ||
+            !_positionsByAccount.TryGetValue(account.Id, out var positions)) return;
+        IntradayChart.SetPortfolioPositions(positions);
+        if (!IntradayChart.NeedsInitialInstrument) return;
+        IntradayChart.SeedPositions(positions
+            .Where(IntradayEstimate.IsOpenInstrument)
+            .Select(position => position.ChartInstrument)
+            .OfType<ChartInstrument>()
+            .DistinctBy(instrument => instrument.Id)
+            .ToArray());
     }
 
     private void DismissApiTokenStatus(object? sender, RoutedEventArgs e) => ApiTokenStatus.IsVisible = false;
@@ -401,24 +586,4 @@ public sealed partial class PortfolioWindow : Window
         AutomationProperties.SetName(TokenAction, TokenActionText.Text);
     }
 
-    private void ToggleMascot(object? sender, RoutedEventArgs e)
-    {
-        if (MascotToggle.IsChecked != true)
-        {
-            _mascot?.Hide();
-            return;
-        }
-
-        if (_mascot is null)
-        {
-            _mascot = new MascotWindow();
-            _mascot.Closed += (_, _) =>
-            {
-                _mascot = null;
-                MascotToggle.IsChecked = false;
-            };
-        }
-
-        _mascot.Show();
-    }
 }

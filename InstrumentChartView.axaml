@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Fukumieki.InstrumentChartView">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+            <ComboBox x:Name="Instruments" Classes="portfolioField" HorizontalAlignment="Stretch" IsEditable="True"
+                      PlaceholderText="Тикер или название" AutomationProperties.Name="Поиск и выбор инструмента"
+                      SelectionChanged="ChangeChart" />
+            <Button x:Name="SearchButton" Grid.Column="1" Classes="portfolioButton primary" Content="Найти" Click="Search" />
+            <ComboBox x:Name="Timeframes" Grid.Column="2" Classes="portfolioField" MinWidth="76"
+                      AutomationProperties.Name="Таймфрейм" SelectionChanged="ChangeChart" />
+            <Button x:Name="RefreshChart" Grid.Column="3" Classes="portfolioButton" Content="Обновить"
+                    IsEnabled="False" Click="Refresh" />
+        </Grid>
+        <Border Grid.Row="1" Background="{DynamicResource WindowBrush}" BorderBrush="{DynamicResource LineBrush}"
+                BorderThickness="1" Padding="1">
+            <NativeWebView x:Name="ChartView" AutomationProperties.Name="Свечной график" />
+        </Border>
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <Panel x:Name="ChartSpinner" Classes="loadingSpinner" Width="16" Height="16" IsVisible="False"
+                   VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                <Panel.RenderTransform>
+                    <RotateTransform />
+                </Panel.RenderTransform>
+                <Path Data="M 8,2 A 6,6 0 1 1 2,8" Stroke="{DynamicResource AccentBrush}"
+                      StrokeThickness="1.5" StrokeLineCap="Round" />
+            </Panel>
+            <TextBlock x:Name="ChartStatus" Grid.Column="1" Classes="portfolioCaption" TextWrapping="Wrap" VerticalAlignment="Center"
+                       AutomationProperties.LiveSetting="Polite" />
+            <HyperlinkButton Grid.Column="2" Content="Powered by TradingView Lightweight Charts™"
+                             NavigateUri="https://www.tradingview.com/" />
+        </Grid>
+    </Grid>
+</UserControl>

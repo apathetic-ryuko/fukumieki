@@ -1,0 +1,55 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Fukumieki;
+
+internal enum ChartTimeframe { Minute, FiveMinutes, Hour, FourHours, Day, Week }
+
+internal sealed record ChartInstrument(string Id, string Ticker, string Name, string ClassCode)
+{
+    public string DisplayName => string.IsNullOrWhiteSpace(Name) || Name == Ticker ? Ticker : $"{Ticker} - {Name}";
+
+    public override string ToString()
+    {
+        var symbol = ClassCode.Length == 0 ? Ticker : $"{Ticker} · {ClassCode}";
+        return Name == Ticker ? symbol : $"{symbol} — {Name}";
+    }
+}
+
+internal sealed record ChartCandle(long Time, decimal Open, decimal High, decimal Low, decimal Close);
+
+internal sealed record ChartPositionMarker(decimal Price, bool IsShort, string Quantity)
+{
+    internal static ChartPositionMarker? Find(string? instrumentId, IEnumerable<PortfolioPosition> positions)
+    {
+        if (instrumentId is null) return null;
+
+        foreach (var position in positions.Where(row => row.ChartInstrument?.Id == instrumentId))
+        {
+            if (position.Amount is not { } amount || amount == 0 || position.Average is not { Value: > 0 } average)
+                continue;
+
+            var matchesUnits = position.Kind switch
+            {
+                PortfolioAssetKind.Bond or PortfolioAssetKind.Future => average.Unit == "п.",
+                PortfolioAssetKind.NeoAsset => average.Unit == "USD",
+                PortfolioAssetKind.Share or PortfolioAssetKind.Fund or PortfolioAssetKind.Option => average.Unit != "п.",
+                _ => false
+            };
+            if (matchesUnits)
+                return new(average.Value, amount < 0, Math.Abs(amount).ToString("#,0.#########", PortfolioAmount.Russian));
+        }
+
+        return null;
+    }
+}
+
+internal interface IInstrumentChartData
+{
+    Task<ChartInstrument[]> FindChartInstrumentsAsync(string query, CancellationToken cancellation);
+    Task<ChartCandle[]> GetChartCandlesAsync(string instrumentId, ChartTimeframe timeframe, CancellationToken cancellation);
+    IAsyncEnumerable<ChartCandle> WatchChartCandlesAsync(string instrumentId, ChartTimeframe timeframe, CancellationToken cancellation);
+}
