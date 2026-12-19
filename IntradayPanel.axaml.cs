@@ -18,15 +18,24 @@ public sealed partial class IntradayPanel : UserControl
     internal const double CompactHeight = 180;
     internal const double BubbleHeight = 222;
     internal const double FloatingHeight = MascotSize + BubbleHeight;
+    private const double SpeechBelowFigures = 156;
+    private const double SpeechAnchor = BubbleHeight + 82;
+    private const double WideSpeechShift = 8;
+    private const double SpeechEdgeInset = 4;
     internal event Action? HideRequested;
+    internal event Action? CloseApplicationRequested;
+    internal event Action<IntradayPosition>? ClosePositionRequested;
     private readonly ScaleTransform _scale = new();
     private string? _lastIdlePhrase;
+    private IntradayPosition? _displayedPosition;
+    private bool _compact;
     internal PixelPoint GetVisibleOrigin() => (Bubble.IsVisible ? (Control)Bubble : Character).PointToScreen(default);
 
     public IntradayPanel()
     {
         InitializeComponent();
         ScaledContent.LayoutTransform = _scale;
+        Speech.PlacementChanged += ArrangeSpeech;
         ActualThemeVariantChanged += (_, _) => UpdateFrame();
         Loaded += GreetOnFirstShow;
         UpdateFrame();
@@ -40,6 +49,7 @@ public sealed partial class IntradayPanel : UserControl
 
     internal void SetLayout(bool compact, double scale, bool showBubble)
     {
+        _compact = compact;
         _scale.ScaleX = _scale.ScaleY = scale;
         Bubble.IsVisible = showBubble;
         Pair.Orientation = compact ? Orientation.Horizontal : Orientation.Vertical;
@@ -59,12 +69,20 @@ public sealed partial class IntradayPanel : UserControl
             ? CompactWidth - Bubble.Width + 12
             : MascotSize;
 
-        // The compact tail reaches up beside the display, while the vertical tail points at the crown.
-        SpeechPlacement.Margin = compact
-            ? new Thickness(CompactWidth - Speech.Width - 36, 94, 0, 0)
-            : new Thickness(12, 0, 0, 0);
-        SpeechPlacement.Height = compact ? double.NaN : BubbleHeight + 82;
         Speech.SetCompact(compact);
+        ArrangeSpeech();
+    }
+
+    private void ArrangeSpeech()
+    {
+        // A wide prompt starts below the figures in the vertical layout.
+        var left = _compact ? CompactWidth - Speech.Width - 36 : 12;
+        var top = _compact ? 94 : Speech.IsWide ? SpeechBelowFigures : 0;
+        var shift = Speech.IsWide ? Math.Clamp(left - SpeechEdgeInset, 0, WideSpeechShift) : 0;
+        SpeechPlacement.Margin = new Thickness(left - shift, top, 0, 0);
+        SpeechPlacement.Height = _compact || (Speech.IsWide && !Speech.IsAlert)
+            ? double.NaN : SpeechAnchor - top;
+        Speech.SetTailOffset(shift);
     }
 
     private void GreetOnFirstShow(object? sender, RoutedEventArgs e)
@@ -82,19 +100,36 @@ public sealed partial class IntradayPanel : UserControl
     internal bool TryShowMessage(string text, TimeSpan? duration = null) => Speech.TryShowMessage(text, duration);
 
     internal Task<MascotConfirmationResult> ConfirmAsync(string text, string confirmLabel, string cancelLabel,
-        CancellationToken cancellationToken = default) =>
-        Speech.ConfirmAsync(text, confirmLabel, cancelLabel, Character, cancellationToken);
+        CancellationToken cancellationToken = default, bool wide = false) =>
+        Speech.ConfirmAsync(text, confirmLabel, cancelLabel, Character, cancellationToken, wide);
 
-    internal Task<MascotConfirmationResult> ShowAlertAsync(string text, MascotAlertTone tone) =>
-        Speech.ShowAlertAsync(text, Character, tone);
+    internal Task<MascotConfirmationResult> ShowAlertAsync(string text, MascotAlertTone tone, string? actionLabel = null) =>
+        Speech.ShowAlertAsync(text, Character, tone, actionLabel);
 
-    internal bool TryEscalateAlert(string text, MascotAlertTone tone) => Speech.TryEscalateAlert(text, tone);
+    internal Task<MascotConfirmationResult> ShowReportAsync(string text) => Speech.ShowReportAsync(text, Character);
+
+    internal bool TryUpdateAlert(string text, MascotAlertTone tone, string? actionLabel = null) =>
+        Speech.TryUpdateAlert(text, tone, actionLabel);
+
+    internal bool TrySetAlertAction(string? actionLabel) => Speech.TrySetAlertAction(actionLabel);
+
+    internal bool TryDismissAlert() => Speech.TryDismissAlert();
 
     internal bool DismissSpeech() => Speech.Dismiss();
 
     internal void ResetSpeech() => Speech.Reset();
 
     private void TalkFromMenu(object? sender, RoutedEventArgs e) => Talk();
+
+    private void CloseApplication(object? sender, RoutedEventArgs e) => CloseApplicationRequested?.Invoke();
+
+    private void ClosePositionFromBoard(object? sender, RoutedEventArgs e)
+    {
+        if (_displayedPosition is { InstrumentId.Length: > 0 } position)
+            ClosePositionRequested?.Invoke(position);
+    }
+
+    internal void SetClosePositionBusy(bool busy) => ClosePositionButton.IsEnabled = !busy;
 
     private async void AskToHide(object? sender, RoutedEventArgs e)
     {
@@ -113,9 +148,11 @@ public sealed partial class IntradayPanel : UserControl
     {
         ShowMoney(Daily, daily);
         ShowMoney(Unrealized, estimate?.Unrealized);
-        var position = estimate?.Position;
+        var position = _displayedPosition = estimate?.Position;
         // Center the two rows in the body of the bubble, above its tail.
         Detail.IsVisible = position is not null;
+        ClosePositionButton.IsVisible = ClosePositionRequested is not null &&
+            position is { InstrumentId.Length: > 0, Quantity: not 0m };
         Figures.Margin = Detail.IsVisible ? new Thickness(46, 57, 46, 0) : new Thickness(46, 0, 46, 22);
         Figures.VerticalAlignment = Detail.IsVisible ? VerticalAlignment.Top : VerticalAlignment.Center;
         Status.IsVisible = position is null && status is not null;

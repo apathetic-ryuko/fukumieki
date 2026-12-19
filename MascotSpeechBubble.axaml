@@ -2,7 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:Fukumieki"
              x:Class="Fukumieki.MascotSpeechBubble"
-             Width="236" FontFamily="Segoe UI, $Default" FontSize="14"
+             FontFamily="Segoe UI, $Default" FontSize="14"
              IsVisible="False" Opacity="0"
              PointerPressed="KeepWindowInPlace">
     <UserControl.Styles>
@@ -51,9 +51,40 @@
         <Style Selector="local|MascotSpeechBubble.alert.fatal ScrollViewer#SpeechScroll">
             <Setter Property="MaxHeight" Value="140" />
         </Style>
+        <Style Selector="local|MascotSpeechBubble.alert.withAction ScrollViewer#SpeechScroll">
+            <Setter Property="MaxHeight" Value="64" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.report ScrollViewer#SpeechScroll">
+            <Setter Property="MaxHeight" Value="140" />
+        </Style>
+        <Style Selector="TextBlock#SpeechText">
+            <Setter Property="LineHeight" Value="20" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert TextBlock#SpeechText">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="LineHeight" Value="16" />
+        </Style>
         <Style Selector="local|MascotSpeechBubble.alert.fatal TextBlock#SpeechText">
-            <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="Border#SpeechBody">
+            <Setter Property="MinHeight" Value="92" />
+            <Setter Property="Padding" Value="14,22,14,20" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert Border#SpeechBody">
+            <Setter Property="MinHeight" Value="116" />
+            <Setter Property="Padding" Value="14,14,14,12" />
+        </Style>
+        <Style Selector="WrapPanel#Actions">
+            <Setter Property="Margin" Value="0,10,0,0" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert WrapPanel#Actions">
+            <Setter Property="Margin" Value="0,6,0,0" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert Button.portfolioButton">
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="FontSize" Value="12" />
         </Style>
     </UserControl.Styles>
     <Grid x:Name="SpeechLayout" RowDefinitions="0,Auto,24">
@@ -86,22 +117,25 @@
                   Data="M 0,0 L 24,24 L 27,0" />
         </Grid>
         <ThemeVariantScope Grid.Row="1" RequestedThemeVariant="Light">
-            <Border MinHeight="92" Padding="14,22,14,20" Background="Transparent">
+            <Border x:Name="SpeechBody" Background="Transparent">
                 <Grid ColumnDefinitions="12,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" VerticalAlignment="Center">
                     <Path Margin="0,4,0,0" Width="12" Height="12" VerticalAlignment="Top"
                           Fill="{DynamicResource OrnamentBrush}"
                           Data="M 5,0 H 7 V 3 H 8 V 5 H 12 V 7 H 8 V 9 H 7 V 12 H 5 V 9 H 4 V 7 H 0 V 5 H 4 V 3 H 5 Z" />
                     <ScrollViewer x:Name="SpeechScroll" Grid.Column="1" Focusable="False"
                                   HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
-                        <TextBlock x:Name="SpeechText" TextWrapping="Wrap" LineHeight="20"
+                        <TextBlock x:Name="SpeechText" TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextBrush}" AutomationProperties.LiveSetting="Polite" />
                     </ScrollViewer>
-                    <WrapPanel x:Name="Actions" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,10,0,0"
+                    <WrapPanel x:Name="Actions" Grid.Row="1" Grid.ColumnSpan="2"
                                ItemsAlignment="End" ItemSpacing="8" LineSpacing="8" IsVisible="False">
                         <Button x:Name="CancelButton" Classes="portfolioButton" MaxWidth="208"
                                 ContentTemplate="{StaticResource SpeechActionLabel}" Click="Cancel" />
                         <Button x:Name="ConfirmButton" Classes="portfolioButton primary" MaxWidth="208"
                                 ContentTemplate="{StaticResource SpeechActionLabel}" Click="Confirm" />
+                        <Button x:Name="AlertActionButton" Classes="portfolioButton" MaxWidth="208"
+                                Foreground="{DynamicResource NegativeBrush}" IsVisible="False"
+                                ContentTemplate="{StaticResource SpeechActionLabel}" Click="RequestAlertAction" />
                     </WrapPanel>
                 </Grid>
             </Border>

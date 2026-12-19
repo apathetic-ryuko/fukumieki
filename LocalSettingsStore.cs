@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -81,6 +82,46 @@ internal sealed class LocalSettingsStore(string path)
 
     public void SaveActiveAccount(string accountId) =>
         Update(settings => settings with { ActiveAccountId = accountId });
+
+    internal PendingMarketClose? ReadPendingMarketClose(string accountKey, string instrumentId) =>
+        Read().PendingMarketCloses?.SingleOrDefault(order => order.AccountKey == accountKey && order.InstrumentId == instrumentId);
+
+    internal bool TryReserveMarketClose(PendingMarketClose order)
+    {
+        var reserved = false;
+        Update(settings =>
+        {
+            var pending = settings.PendingMarketCloses ?? [];
+            bool SamePosition(PendingMarketClose item) => item.AccountKey == order.AccountKey && item.InstrumentId == order.InstrumentId;
+            if (pending.Any(item => SamePosition(item) && item.SubmissionStarted))
+                return settings;
+            reserved = true;
+            return settings with { PendingMarketCloses = [..pending.Where(item => !SamePosition(item)), order] };
+        });
+        return reserved;
+    }
+
+    internal bool TryBeginMarketCloseSubmission(PendingMarketClose order)
+    {
+        var started = false;
+        Update(settings =>
+        {
+            var pending = settings.PendingMarketCloses ?? [];
+            if (!pending.Contains(order)) return settings;
+            started = true;
+            return settings with
+            {
+                PendingMarketCloses = pending.Select(item => item == order ? item with { SubmissionStarted = true } : item).ToArray()
+            };
+        });
+        return started;
+    }
+
+    internal void ClearPendingMarketClose(PendingMarketClose order) =>
+        Update(settings => settings with
+        {
+            PendingMarketCloses = settings.PendingMarketCloses?.Where(item => item.RequestId != order.RequestId).ToArray()
+        });
 
     public void RemoveApiToken() =>
         Update(settings =>
@@ -245,5 +286,5 @@ internal sealed class LocalSettingsStore(string path)
     private sealed record Settings(string? ActiveAccountId = null, string? EncryptedApiToken = null, string? ApiTokenBrokerId = null,
         bool UseDarkTheme = false, bool ShowMascot = true, bool PreventSleep = DefaultPreventSleep,
         int IntradayScale = DefaultIntradayScale, bool MascotTopmost = true, int DailyLossLimit = DefaultDailyLossLimit,
-        int FatalLossLimit = DefaultFatalLossLimit);
+        int FatalLossLimit = DefaultFatalLossLimit, PendingMarketClose[]? PendingMarketCloses = null);
 }

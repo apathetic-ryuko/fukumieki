@@ -60,6 +60,15 @@
   "hideConfirmation": [
     "Спрятать меня с экрана?"
   ],
+  "closePositionConfirmation": [
+    "Закрыть позицию по рынку?"
+  ],
+  "closeAccountPositionConfirmation": [
+    "Закрыть позицию по рынку?\nСчёт «{account}»\nИнструмент: {target}"
+  ],
+  "closeAllPositionsConfirmation": [
+    "Закрыть все позиции по рынку?\nСчёт «{account}»\nПозиций: {target}"
+  ],
   "dailyLossWarning": [
     "Осторожно, мы приближаемся к дневному лимиту убытка!"
   ],

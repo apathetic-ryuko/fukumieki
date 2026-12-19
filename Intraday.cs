@@ -8,6 +8,7 @@ namespace Fukumieki;
 
 internal sealed record IntradayPosition(string Ticker, decimal Quantity, PortfolioAmount? Last, PortfolioAmount? Average)
 {
+    public string? InstrumentId { get; init; }
     public DateTimeOffset? LastTradeTime { get; init; }
 
     public decimal? ChangePercent =>
@@ -18,6 +19,8 @@ internal sealed record IntradayPosition(string Ticker, decimal Quantity, Portfol
 
 internal sealed record IntradayEstimate(decimal? Unrealized, IntradayPosition? Position)
 {
+    public int OpenPositionCount { get; init; }
+
     internal static bool IsOpenInstrument(PortfolioPosition position) =>
         position.Kind != PortfolioAssetKind.Currency && position.Amount != 0m;
 
@@ -31,14 +34,16 @@ internal sealed record IntradayEstimate(decimal? Unrealized, IntradayPosition? P
             var quote = portfolio.SinglePositionQuote;
             single = new(position.Ticker, quantity, quote?.Price ?? position.Last, position.Average)
             {
+                InstrumentId = position.ChartInstrument?.Id,
                 LastTradeTime = quote?.Time
             };
         }
 
+        var estimate = new IntradayEstimate(null, single) { OpenPositionCount = positions.Length };
         decimal total = 0;
         foreach (var item in positions)
         {
-            if (item.Result is not { } result || item.Amount is null) return new(null, single);
+            if (item.Result is not { } result || item.Amount is null) return estimate;
             try
             {
                 total += result.Value * await CalendarExchangeRates.RublesPerUnitAsync(result.Unit, day, cancellation)
@@ -46,10 +51,10 @@ internal sealed record IntradayEstimate(decimal? Unrealized, IntradayPosition? P
             }
             catch (TradeCalendarException)
             {
-                return new(null, single);
+                return estimate;
             }
         }
-        return new(total, single);
+        return estimate with { Unrealized = total };
     }
 }
 

@@ -12,6 +12,9 @@ internal enum MascotScenario
     Greeting,
     Idle,
     HideConfirmation,
+    ClosePositionConfirmation,
+    CloseAccountPositionConfirmation,
+    CloseAllPositionsConfirmation,
     DailyLossWarning,
     DailyLossLimit,
     FatalLossLimit

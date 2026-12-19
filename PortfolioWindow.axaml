@@ -218,7 +218,8 @@
                 <local:TradeCalendarView x:Name="CalendarView" />
             </TabItem>
             <TabItem Header="Intraday" Classes="accountTab">
-                <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="12">
+                <Grid x:Name="IntradayContent" Focusable="True" IsTabStop="False"
+                      RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="12">
                     <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Spacing="8">
                         <StackPanel x:Name="MascotOptions">
                             <CheckBox x:Name="ShowDailyPanel" Classes="portfolioCheckBox" IsChecked="True"

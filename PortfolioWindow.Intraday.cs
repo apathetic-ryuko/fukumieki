@@ -58,6 +58,7 @@ public sealed partial class PortfolioWindow
             ArrangeIntraday();
             ShowFloatingPanel(panel, dockedOrigin);
         }
+        TryShowPositionCloseResult();
         TryShowDailyLossAlert();
     }
 
@@ -65,6 +66,8 @@ public sealed partial class PortfolioWindow
     {
         var panel = new IntradayPanel();
         panel.HideRequested += () => MascotToggle.IsChecked = false;
+        panel.CloseApplicationRequested += Close;
+        panel.ClosePositionRequested += ClosePositionFromBoard;
         return panel;
     }
 
@@ -77,12 +80,12 @@ public sealed partial class PortfolioWindow
     }
 
     internal Task<MascotConfirmationResult> ConfirmWithMascotAsync(string text, string confirmLabel,
-        string cancelLabel = "Отмена", CancellationToken cancellationToken = default)
+        string cancelLabel = "Отмена", CancellationToken cancellationToken = default, bool wide = false)
     {
         Dispatcher.UIThread.VerifyAccess();
         if (cancellationToken.IsCancellationRequested) return Task.FromResult(MascotConfirmationResult.Cancelled);
         return MascotToggle.IsChecked == true && !_closed && _intraday is { } panel
-            ? panel.ConfirmAsync(text, confirmLabel, cancelLabel, cancellationToken)
+            ? panel.ConfirmAsync(text, confirmLabel, cancelLabel, cancellationToken, wide)
             : Task.FromResult(MascotConfirmationResult.Unavailable);
     }
 
@@ -245,6 +248,7 @@ public sealed partial class PortfolioWindow
             panel!.Display(daily, _intradayEstimate, _loadingDaily ? "Загрузка…" :
                 daily is null || _intradayEstimate?.Unrealized is null ? "Нет данных" : null);
             CheckDailyLossLimit();
+            TryShowPositionCloseResult();
         }
 
         Render();

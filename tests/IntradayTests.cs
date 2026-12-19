@@ -133,7 +133,8 @@ public sealed class IntradayTests
         Assert.IsNull((await Estimate(share with { Average = new(0, "₽") })).Position?.ChangePercent);
         Assert.IsNull((await Estimate(share with { Last = new(300, "п.") })).Position?.ChangePercent);
         Assert.AreEqual(new IntradayEstimate(0, null), await Estimate(cash));
-        Assert.AreEqual(new IntradayEstimate(0, null), await Estimate(share, shortPosition with { Ticker = "TEST" }));
+        Assert.AreEqual(new IntradayEstimate(0, null) { OpenPositionCount = 2 },
+            await Estimate(share, shortPosition with { Ticker = "TEST" }));
         Assert.IsNull((await Estimate(share with { Result = null })).Unrealized);
     }
 

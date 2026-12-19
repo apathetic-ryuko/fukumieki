@@ -17,7 +17,8 @@ internal enum MascotConfirmationResult
 {
     Confirmed,
     Cancelled,
-    Unavailable
+    Unavailable,
+    AlertActionRequested
 }
 
 internal enum MascotAlertTone
@@ -29,20 +30,32 @@ internal enum MascotAlertTone
 
 public sealed partial class MascotSpeechBubble : UserControl
 {
+    private const double DefaultWidth = 236;
+    private const double WideWidth = 292;
     private static readonly TimeSpan DefaultReadingTime = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan FadeDuration = TimeSpan.FromMilliseconds(280);
     private readonly DispatcherTimer _readingTime = new();
+    private readonly TranslateTransform _tailOffset = new();
     private CancellationTokenSource? _fadeOut;
     private TaskCompletionSource<MascotConfirmationResult>? _confirmation;
     private CancellationToken _confirmationToken;
     private CancellationTokenRegistration _confirmationCancellation;
     private Control? _returnFocus;
 
+    internal event Action? PlacementChanged;
+
     public MascotSpeechBubble()
     {
         InitializeComponent();
+        Width = DefaultWidth;
+        BottomTail.RenderTransform = SideTail.RenderTransform = _tailOffset;
         _readingTime.Tick += (_, _) => Dismiss();
     }
+
+    internal bool IsWide => Width == WideWidth;
+    internal bool IsAlert => Classes.Contains("alert");
+
+    internal void SetTailOffset(double offset) => _tailOffset.X = offset;
 
     internal void SetCompact(bool compact)
     {
@@ -66,19 +79,22 @@ public sealed partial class MascotSpeechBubble : UserControl
     }
 
     internal Task<MascotConfirmationResult> ConfirmAsync(string text, string confirmLabel, string cancelLabel,
-        Control returnFocus, CancellationToken cancellationToken)
+        Control returnFocus, CancellationToken cancellationToken, bool wide = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cancelLabel);
-        return ShowPromptAsync(text, confirmLabel, cancelLabel, returnFocus, cancellationToken);
+        return ShowPromptAsync(text, confirmLabel, cancelLabel, returnFocus, cancellationToken, wide: wide);
     }
 
-    internal Task<MascotConfirmationResult> ShowAlertAsync(string text, Control returnFocus, MascotAlertTone tone) =>
-        ShowPromptAsync(text, "Хорошо", null, returnFocus, CancellationToken.None, tone);
+    internal Task<MascotConfirmationResult> ShowAlertAsync(string text, Control returnFocus, MascotAlertTone tone,
+        string? actionLabel = null) =>
+        ShowPromptAsync(text, "Хорошо", null, returnFocus, CancellationToken.None, tone, actionLabel, wide: actionLabel is not null);
 
-    internal bool TryEscalateAlert(string text, MascotAlertTone tone)
+    internal Task<MascotConfirmationResult> ShowReportAsync(string text, Control returnFocus) =>
+        ShowPromptAsync(text, "Хорошо", null, returnFocus, CancellationToken.None, report: true, wide: true);
+
+    internal bool TryUpdateAlert(string text, MascotAlertTone tone, string? actionLabel = null)
     {
-        Dispatcher.UIThread.VerifyAccess();
-        if (_confirmation is null || _fadeOut is not null || !Classes.Contains("alert")) return false;
+        if (!TrySetAlertAction(actionLabel)) return false;
 
         SetAlertTone(tone);
         SpeechText.Text = text;
@@ -86,8 +102,21 @@ public sealed partial class MascotSpeechBubble : UserControl
         return true;
     }
 
+    internal bool TrySetAlertAction(string? actionLabel)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        if (_confirmation is null || _fadeOut is not null || !IsAlert) return false;
+
+        SetWidth(actionLabel is not null);
+        SetAlertAction(actionLabel);
+        return true;
+    }
+
+    internal bool TryDismissAlert() => IsAlert && Dismiss(MascotConfirmationResult.Cancelled);
+
     private Task<MascotConfirmationResult> ShowPromptAsync(string text, string confirmLabel, string? cancelLabel,
-        Control returnFocus, CancellationToken cancellationToken, MascotAlertTone? tone = null)
+        Control returnFocus, CancellationToken cancellationToken, MascotAlertTone? tone = null,
+        string? actionLabel = null, bool report = false, bool wide = false)
     {
         Dispatcher.UIThread.VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -108,7 +137,9 @@ public sealed partial class MascotSpeechBubble : UserControl
         CancelButton.Content = cancelLabel;
         var isAlert = cancelLabel is null;
         CancelButton.IsVisible = !isAlert;
-        ShowSpeech(text, interactive: true, tone);
+        ShowSpeech(text, interactive: true, tone, wide);
+        SetAlertAction(actionLabel);
+        Classes.Set("report", report);
         Dispatcher.UIThread.Post(() =>
         {
             if (!ReferenceEquals(_confirmation, confirmation) || cancellationToken.IsCancellationRequested ||
@@ -126,11 +157,21 @@ public sealed partial class MascotSpeechBubble : UserControl
         Classes.Set("fatal", tone == MascotAlertTone.Fatal);
     }
 
-    private void ShowSpeech(string text, bool interactive, MascotAlertTone? tone = null)
+    private void SetAlertAction(string? actionLabel)
+    {
+        AlertActionButton.Content = actionLabel;
+        AlertActionButton.IsVisible = actionLabel is not null;
+        Classes.Set("withAction", actionLabel is not null);
+    }
+
+    private void ShowSpeech(string text, bool interactive, MascotAlertTone? tone = null, bool wide = false)
     {
         _readingTime.Stop();
         StopFade();
         SetAlertTone(tone);
+        SetWidth(wide);
+        SetAlertAction(null);
+        Classes.Set("report", false);
         AutomationProperties.SetLiveSetting(SpeechText,
             tone is not null ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         SpeechText.Text = text;
@@ -143,6 +184,12 @@ public sealed partial class MascotSpeechBubble : UserControl
         IsHitTestVisible = interactive;
         IsVisible = true;
         Opacity = 1;
+    }
+
+    private void SetWidth(bool wide)
+    {
+        Width = wide ? WideWidth : DefaultWidth;
+        PlacementChanged?.Invoke();
     }
 
     internal bool Dismiss()
@@ -231,6 +278,12 @@ public sealed partial class MascotSpeechBubble : UserControl
     }
 
     private void Cancel(object? sender, RoutedEventArgs e) => Dismiss();
+
+    private void RequestAlertAction(object? sender, RoutedEventArgs e)
+    {
+        if (_confirmation is not null && AlertActionButton.IsVisible && Classes.Contains("alert"))
+            Dismiss(MascotConfirmationResult.AlertActionRequested);
+    }
 
     private void Confirm(object? sender, RoutedEventArgs e)
     {

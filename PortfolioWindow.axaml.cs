@@ -44,6 +44,7 @@ public sealed partial class PortfolioWindow : Window
     internal PortfolioWindow(LocalSettingsStore settings)
     {
         _settings = settings;
+        _marketClose = new MarketCloseService(settings);
         InitializeComponent();
         var (savedAccountId, hasSavedApiToken, useDarkTheme, showMascot, preventSleep, intradayScale, mascotTopmost,
             dailyLossLimit, fatalLossLimit) = ReadPreferences();
@@ -60,6 +61,7 @@ public sealed partial class PortfolioWindow : Window
         BindRiskLimitInput(FatalLossLimitInput, fatalLossLimit, LocalSettingsStore.MaxFatalLossLimit, () =>
             CommitRiskLimit(FatalLossLimitInput, ref _fatalLossLimit, _settings.SaveFatalLossLimit,
                 "Не удалось сохранить критический лимит убытка."));
+        AddHandler(PointerPressedEvent, EndRiskLimitEditOnOutsidePress, RoutingStrategies.Tunnel, handledEventsToo: true);
         PreventSleepToggle.IsEnabled = OperatingSystem.IsWindows();
         PreventSleepToggle.IsChecked = PreventSleepToggle.IsEnabled && preventSleep;
         PreventSleepToggle.IsCheckedChanged += ChangeSleepPrevention;

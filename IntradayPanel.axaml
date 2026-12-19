@@ -18,12 +18,18 @@
         <Style Selector="TextBlock.negative">
             <Setter Property="Foreground" Value="{DynamicResource NegativeBrush}" />
         </Style>
+        <Style Selector="Button.closePosition:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ErrorSurfaceBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource NegativeBrush}" />
+        </Style>
     </UserControl.Styles>
     <UserControl.ContextMenu>
         <ContextMenu>
             <MenuItem Header="Поговорить" Click="TalkFromMenu" />
             <Separator />
             <MenuItem Header="Скрыть маскота…" Click="AskToHide" />
+            <Separator />
+            <MenuItem Header="Закрыть приложение" Click="CloseApplication" />
         </ContextMenu>
     </UserControl.ContextMenu>
     <LayoutTransformControl x:Name="ScaledContent">
@@ -62,9 +68,20 @@
                                 </StackPanel>
                             </Viewbox>
                             <Border Grid.Column="1" Height="14" Background="{DynamicResource OutlineBrush}" Opacity="0.6" />
-                            <Viewbox Grid.Column="2" StretchDirection="DownOnly" HorizontalAlignment="Center">
-                                <TextBlock x:Name="Percent" Classes="number" />
-                            </Viewbox>
+                            <Grid Grid.Column="2" ColumnDefinitions="*,Auto">
+                                <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Center">
+                                    <TextBlock x:Name="Percent" Classes="number" />
+                                </Viewbox>
+                                <Button x:Name="ClosePositionButton" Classes="closePosition" Grid.Column="1"
+                                        Width="22" Height="20" Padding="0" Margin="0,-1,-5,0" CornerRadius="6"
+                                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                        Background="Transparent" BorderThickness="0" Foreground="{DynamicResource MutedBrush}"
+                                        FocusAdorner="{StaticResource PortfolioFocusAdorner}" Click="ClosePositionFromBoard"
+                                        ToolTip.Tip="Закрыть позицию по рынку" AutomationProperties.Name="Закрыть позицию по рынку"
+                                        IsVisible="False">
+                                    <PathIcon Width="8" Height="8" Data="M0 1.4 L1.4 0 L5 3.6 L8.6 0 L10 1.4 L6.4 5 L10 8.6 L8.6 10 L5 6.4 L1.4 10 L0 8.6 L3.6 5 Z" />
+                                </Button>
+                            </Grid>
                             <Viewbox x:Name="LastQuote" Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Right">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="price" FontSize="12" Foreground="{DynamicResource MutedBrush}"

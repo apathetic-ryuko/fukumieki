@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 
 namespace Fukumieki;
@@ -11,6 +12,11 @@ namespace Fukumieki;
 public sealed partial class PortfolioWindow
 {
     private readonly record struct DailyLossAlert(int Version, DateOnly Day, DailyLossLevel Level);
+
+    private readonly record struct RiskCloseAction(bool IsSingle, string? InstrumentId)
+    {
+        public string Label => IsSingle ? "Закрыть позицию" : "Закрыть все позиции";
+    }
 
     private readonly IntradayValuationPeaks _intradayValuationPeaks = new();
     private int _dailyLossLimit;
@@ -21,29 +27,42 @@ public sealed partial class PortfolioWindow
     private DailyLossLevel _acknowledgedDailyLossLevel;
     private DailyLossAlert? _pendingDailyLossAlert;
     private DailyLossAlert? _openDailyLossAlert;
+    private RiskCloseAction? _openRiskCloseAction;
+    private int _riskLimitCommitsPending;
+
+    private bool IsEditingRiskLimit => _riskLimitCommitsPending != 0 ||
+        DailyLossLimitInput.IsKeyboardFocusWithin || FatalLossLimitInput.IsKeyboardFocusWithin;
 
     private void BindRiskLimitInput(NumericUpDown input, int initialValue, int maximum, Action commit)
     {
         input.Maximum = maximum;
         input.NumberFormat = PortfolioAmount.Russian.NumberFormat;
         input.Value = initialValue;
-        input.LostFocus += (_, _) => commit();
         input.AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (e.Key != Key.Enter) return;
-            commit();
-            e.Handled = true;
+            if (e.Key == Key.Enter && input.IsKeyboardFocusWithin &&
+                IntradayContent.Focus(NavigationMethod.Unspecified))
+                e.Handled = true;
         }, RoutingStrategies.Tunnel);
-        AddHandler(PointerPressedEvent, (_, e) =>
+        input.PropertyChanged += (_, e) =>
         {
-            if (input.IsKeyboardFocusWithin && e.Source is Visual source &&
-                source != input && !input.IsVisualAncestorOf(source))
-                commit();
-        }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        Deactivated += (_, _) =>
-        {
-            if (input.IsKeyboardFocusWithin) commit();
+            if (e.Property != IsKeyboardFocusWithinProperty || input.IsKeyboardFocusWithin) return;
+            // Let the new focus and the numeric control's text settle before applying the value.
+            _riskLimitCommitsPending++;
+            Dispatcher.UIThread.Post(() =>
+            {
+                _riskLimitCommitsPending--;
+                if (!input.IsKeyboardFocusWithin) commit();
+            });
         };
+    }
+
+    private void EndRiskLimitEditOnOutsidePress(object? sender, PointerPressedEventArgs e)
+    {
+        var focusedLimit = DailyLossLimitInput.IsKeyboardFocusWithin ? DailyLossLimitInput : FatalLossLimitInput;
+        if (focusedLimit.IsKeyboardFocusWithin && e.Source is Visual source &&
+            source != focusedLimit && !focusedLimit.IsVisualAncestorOf(source))
+            IntradayContent.Focus(NavigationMethod.Pointer);
     }
 
     private void CommitRiskLimit(NumericUpDown input, ref int currentLimit, Action<int> save, string failureMessage)
@@ -77,6 +96,7 @@ public sealed partial class PortfolioWindow
         if (_dailyLossAccountKey == accountKey) return;
         _dailyLossAccountKey = accountKey;
         RearmDailyLossAlert();
+        _intraday?.TryDismissAlert();
     }
 
     private void RearmDailyLossAlert()
@@ -88,47 +108,69 @@ public sealed partial class PortfolioWindow
 
     private void CheckDailyLossLimit()
     {
-        if (_polling is null || !_pollingTracksProfit || _brokerRequest is not null ||
+        if (IsEditingRiskLimit || _polling is null || !_pollingTracksProfit || _brokerRequest is not null ||
             AccountPicker.SelectedItem is not PortfolioAccount account) return;
 
         SelectDailyLossAccount(account);
         var day = TradeCalendar.MoscowDate(DateTimeOffset.UtcNow);
-        if (_dailyProfitDay == day && _intradayEstimateDay == day)
+        if (_pendingDailyLossAlert is { } pending && pending.Day != day)
+            _pendingDailyLossAlert = null;
+        if (_dailyProfitDay == day && _intradayEstimateDay == day && _dailyProfit is { } daily &&
+            _intradayEstimate?.Unrealized is { } unrealized)
         {
             var peak = _intradayValuationPeaks.Get(_provider.AccountKey(account.Id), day);
-            var level = IntradayRisk.GetDailyLossLevel(_dailyProfit, _intradayEstimate?.Unrealized,
+            var level = IntradayRisk.GetDailyLossLevel(daily, unrealized,
                 _dailyLossLimit, peak, _fatalLossLimit);
             var acknowledged = _acknowledgedDailyLossDay == day ? _acknowledgedDailyLossLevel : DailyLossLevel.None;
             if (level > acknowledged && (_pendingDailyLossAlert is null || level > _pendingDailyLossAlert.Value.Level))
                 _pendingDailyLossAlert = new DailyLossAlert(_dailyLossAlertVersion, day, level);
+            if (_pendingDailyLossAlert is null && _openDailyLossAlert is { } open &&
+                (open.Version != _dailyLossAlertVersion || open.Day != day))
+                _intraday?.TryDismissAlert();
         }
         TryShowDailyLossAlert();
     }
 
     private void TryShowDailyLossAlert()
     {
-        if (_closed || MascotToggle.IsChecked != true || _intraday is not { } panel ||
+        if (_closed || IsEditingRiskLimit || MascotToggle.IsChecked != true || _intraday is not { } panel ||
             _pendingDailyLossAlert is not { } alert || AccountPicker.SelectedItem is not PortfolioAccount account ||
-            _provider.AccountKey(account.Id) != _dailyLossAccountKey) return;
+            _provider.AccountKey(account.Id) != _dailyLossAccountKey ||
+            alert.Day != TradeCalendar.MoscowDate(DateTimeOffset.UtcNow)) return;
 
+        var action = GetRiskCloseAction(alert);
         if (_openDailyLossAlert is { } open)
         {
-            if (open.Level < alert.Level &&
-                (alert.Level == DailyLossLevel.Fatal || (open.Version == alert.Version && open.Day == alert.Day)) &&
-                panel.TryEscalateAlert(LossAlertText(alert.Level), LossAlertTone(alert.Level)))
+            if (open != alert && panel.TryUpdateAlert(LossAlertText(alert.Level), LossAlertTone(alert.Level), action?.Label))
+            {
                 _openDailyLossAlert = alert;
+                _openRiskCloseAction = action;
+            }
+            else if (open.Version == alert.Version && open.Day == alert.Day &&
+                     _openRiskCloseAction != action && panel.TrySetAlertAction(action?.Label))
+            {
+                _openRiskCloseAction = action;
+            }
             return;
         }
 
-        _ = ShowDailyLossAlertAsync(panel, alert);
+        _ = ShowDailyLossAlertAsync(panel, alert, action);
     }
 
-    private async Task ShowDailyLossAlertAsync(IntradayPanel panel, DailyLossAlert alert)
+    private async Task ShowDailyLossAlertAsync(IntradayPanel panel, DailyLossAlert alert, RiskCloseAction? action)
     {
         _openDailyLossAlert = alert;
-        var result = await panel.ShowAlertAsync(LossAlertText(alert.Level), LossAlertTone(alert.Level));
+        _openRiskCloseAction = action;
+        var result = await panel.ShowAlertAsync(LossAlertText(alert.Level), LossAlertTone(alert.Level), action?.Label);
         var shown = _openDailyLossAlert;
+        if (result == MascotConfirmationResult.AlertActionRequested && _openRiskCloseAction is { } requested &&
+            !IsEditingRiskLimit && shown is { } current && current.Version == _dailyLossAlertVersion &&
+            current.Day == TradeCalendar.MoscowDate(DateTimeOffset.UtcNow) && MascotToggle.IsChecked == true &&
+            AccountPicker.SelectedItem is PortfolioAccount account && _provider.AccountKey(account.Id) == _dailyLossAccountKey)
+            await ClosePositionsAsync(riskAction: requested);
+
         _openDailyLossAlert = null;
+        _openRiskCloseAction = null;
         if (result == MascotConfirmationResult.Confirmed && shown is { } confirmed && _pendingDailyLossAlert == confirmed)
         {
             _pendingDailyLossAlert = null;
@@ -136,8 +178,19 @@ public sealed partial class PortfolioWindow
             _acknowledgedDailyLossLevel = confirmed.Level;
         }
         if (result != MascotConfirmationResult.Unavailable)
+        {
+            TryShowPositionCloseResult();
             TryShowDailyLossAlert();
+        }
     }
+
+    private RiskCloseAction? GetRiskCloseAction(DailyLossAlert alert) =>
+        _intradayEstimateDay != alert.Day ? null : _intradayEstimate switch
+        {
+            { OpenPositionCount: 1 } estimate => new(true, estimate.Position?.InstrumentId),
+            { OpenPositionCount: > 1 } => new(false, null),
+            _ => null
+        };
 
     private string LossAlertText(DailyLossLevel level) => level switch
     {
