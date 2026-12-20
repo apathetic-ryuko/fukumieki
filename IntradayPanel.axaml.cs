@@ -14,8 +14,10 @@ namespace Fukumieki;
 public sealed partial class IntradayPanel : UserControl
 {
     internal const double MascotSize = 320;
-    internal const double CompactWidth = 336;
-    internal const double CompactHeight = 180;
+    internal const double DockedBoardWidth = 232;
+    internal const double DockedBoardHeight = DockedBoardWidth * 246 / MascotSize;
+    private const double DockedOverlap = 12;
+    internal const double DockedPairWidth = DockedBoardWidth + DockedBoardHeight - DockedOverlap;
     internal const double BubbleHeight = 222;
     internal const double FloatingHeight = MascotSize + BubbleHeight;
     private const double SpeechBelowFigures = 156;
@@ -29,6 +31,7 @@ public sealed partial class IntradayPanel : UserControl
     private string? _lastIdlePhrase;
     private IntradayPosition? _displayedPosition;
     private bool _compact;
+    private double _dockedWidth;
     internal PixelPoint GetVisibleOrigin() => (Bubble.IsVisible ? (Control)Bubble : Character).PointToScreen(default);
 
     public IntradayPanel()
@@ -37,7 +40,6 @@ public sealed partial class IntradayPanel : UserControl
         ScaledContent.LayoutTransform = _scale;
         Speech.PlacementChanged += ArrangeSpeech;
         ActualThemeVariantChanged += (_, _) => UpdateFrame();
-        Loaded += GreetOnFirstShow;
         UpdateFrame();
     }
 
@@ -47,27 +49,27 @@ public sealed partial class IntradayPanel : UserControl
         LightFrame.IsVisible = !DarkFrame.IsVisible;
     }
 
-    internal void SetLayout(bool compact, double scale, bool showBubble)
+    internal void SetLayout(bool compact, double scale, bool showBubble, double dockedWidth = 0)
     {
         _compact = compact;
-        _scale.ScaleX = _scale.ScaleY = scale;
+        _dockedWidth = dockedWidth;
+        _scale.ScaleX = _scale.ScaleY = compact ? 1 : scale;
+        HorizontalAlignment = compact ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
         Bubble.IsVisible = showBubble;
         Pair.Orientation = compact ? Orientation.Horizontal : Orientation.Vertical;
-        Bubble.Width = compact ? Math.Round(CompactWidth * 0.69) : MascotSize;
-        Pair.MinHeight = compact ? Bubble.Width * Frame.Height / Frame.Width : 0;
+        Pair.HorizontalAlignment = compact ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+        Bubble.Width = compact ? DockedBoardWidth * scale : MascotSize;
         if (showBubble)
         {
-            Character.Margin = compact ? new Thickness(-12, 0, 0, 0) : new Thickness(0, -24, 0, 0);
+            Character.Margin = compact ? new Thickness(-DockedOverlap * scale, 0, 0, 0) : new Thickness(0, -24, 0, 0);
         }
         else
         {
-            // Reserve the bubble's space so toggling it keeps the character in place.
             Character.Margin = compact
-                ? new Thickness(Bubble.Width - 12, 0, 0, 0) : new Thickness(0, BubbleHeight, 0, 0);
+                ? new Thickness((DockedBoardWidth - DockedOverlap) * scale, 0, 0, 0)
+                : new Thickness(0, BubbleHeight, 0, 0);
         }
-        Character.Width = Character.Height = compact
-            ? CompactWidth - Bubble.Width + 12
-            : MascotSize;
+        Character.Width = Character.Height = compact ? DockedBoardHeight * scale : MascotSize;
 
         Speech.SetCompact(compact);
         ArrangeSpeech();
@@ -76,19 +78,13 @@ public sealed partial class IntradayPanel : UserControl
     private void ArrangeSpeech()
     {
         // A wide prompt starts below the figures in the vertical layout.
-        var left = _compact ? CompactWidth - Speech.Width - 36 : 12;
+        var left = _compact ? Math.Max(0, _dockedWidth - Speech.Width - 36) : 12;
         var top = _compact ? 94 : Speech.IsWide ? SpeechBelowFigures : 0;
         var shift = Speech.IsWide ? Math.Clamp(left - SpeechEdgeInset, 0, WideSpeechShift) : 0;
         SpeechPlacement.Margin = new Thickness(left - shift, top, 0, 0);
         SpeechPlacement.Height = _compact || (Speech.IsWide && !Speech.IsAlert)
             ? double.NaN : SpeechAnchor - top;
         Speech.SetTailOffset(shift);
-    }
-
-    private void GreetOnFirstShow(object? sender, RoutedEventArgs e)
-    {
-        if (TryShowMessage(MascotPhrases.Pick(MascotScenario.Greeting)))
-            Loaded -= GreetOnFirstShow;
     }
 
     internal void Talk()
@@ -106,7 +102,7 @@ public sealed partial class IntradayPanel : UserControl
     internal Task<MascotConfirmationResult> ShowAlertAsync(string text, MascotAlertTone tone, string? actionLabel = null) =>
         Speech.ShowAlertAsync(text, Character, tone, actionLabel);
 
-    internal Task<MascotConfirmationResult> ShowReportAsync(string text) => Speech.ShowReportAsync(text, Character);
+    internal Task<MascotConfirmationResult> ShowReportAsync(MascotReport report) => Speech.ShowReportAsync(report, Character);
 
     internal bool TryUpdateAlert(string text, MascotAlertTone tone, string? actionLabel = null) =>
         Speech.TryUpdateAlert(text, tone, actionLabel);

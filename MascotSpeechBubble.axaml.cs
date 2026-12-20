@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Animation;
@@ -28,10 +29,14 @@ internal enum MascotAlertTone
     Fatal
 }
 
+internal sealed record MascotReport(string Text, string? Account = null, IReadOnlyList<MascotReportRow>? Rows = null);
+
+internal sealed record MascotReportRow(string Ticker, string Status);
+
 public sealed partial class MascotSpeechBubble : UserControl
 {
     private const double DefaultWidth = 236;
-    private const double WideWidth = 292;
+    internal const double WideWidth = 292;
     private static readonly TimeSpan DefaultReadingTime = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan FadeDuration = TimeSpan.FromMilliseconds(280);
     private readonly DispatcherTimer _readingTime = new();
@@ -89,8 +94,8 @@ public sealed partial class MascotSpeechBubble : UserControl
         string? actionLabel = null) =>
         ShowPromptAsync(text, "Хорошо", null, returnFocus, CancellationToken.None, tone, actionLabel, wide: actionLabel is not null);
 
-    internal Task<MascotConfirmationResult> ShowReportAsync(string text, Control returnFocus) =>
-        ShowPromptAsync(text, "Хорошо", null, returnFocus, CancellationToken.None, report: true, wide: true);
+    internal Task<MascotConfirmationResult> ShowReportAsync(MascotReport report, Control returnFocus) =>
+        ShowPromptAsync(report.Text, "Хорошо", null, returnFocus, CancellationToken.None, report: report, wide: true);
 
     internal bool TryUpdateAlert(string text, MascotAlertTone tone, string? actionLabel = null)
     {
@@ -116,7 +121,7 @@ public sealed partial class MascotSpeechBubble : UserControl
 
     private Task<MascotConfirmationResult> ShowPromptAsync(string text, string confirmLabel, string? cancelLabel,
         Control returnFocus, CancellationToken cancellationToken, MascotAlertTone? tone = null,
-        string? actionLabel = null, bool report = false, bool wide = false)
+        string? actionLabel = null, MascotReport? report = null, bool wide = false)
     {
         Dispatcher.UIThread.VerifyAccess();
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
@@ -137,9 +142,8 @@ public sealed partial class MascotSpeechBubble : UserControl
         CancelButton.Content = cancelLabel;
         var isAlert = cancelLabel is null;
         CancelButton.IsVisible = !isAlert;
-        ShowSpeech(text, interactive: true, tone, wide);
+        ShowSpeech(text, interactive: true, tone, wide, report);
         SetAlertAction(actionLabel);
-        Classes.Set("report", report);
         Dispatcher.UIThread.Post(() =>
         {
             if (!ReferenceEquals(_confirmation, confirmation) || cancellationToken.IsCancellationRequested ||
@@ -164,14 +168,25 @@ public sealed partial class MascotSpeechBubble : UserControl
         Classes.Set("withAction", actionLabel is not null);
     }
 
-    private void ShowSpeech(string text, bool interactive, MascotAlertTone? tone = null, bool wide = false)
+    private void ShowSpeech(string text, bool interactive, MascotAlertTone? tone = null, bool wide = false,
+        MascotReport? report = null)
     {
         _readingTime.Stop();
         StopFade();
         SetAlertTone(tone);
         SetWidth(wide);
         SetAlertAction(null);
-        Classes.Set("report", false);
+        var rows = report?.Rows;
+        var showRows = rows is not null;
+        Classes.Set("report", report is not null && !showRows);
+        Classes.Set("positionReport", showRows);
+        ReportHeader.IsVisible = ReportRows.IsVisible = showRows;
+        ReportTitle.Text = showRows ? text : null;
+        ReportAccount.Text = report?.Account;
+        ToolTip.SetTip(ReportAccount, report?.Account);
+        ReportCount.Text = rows is null ? null : $"Позиций: {rows.Count}";
+        ReportRows.ItemsSource = rows;
+        SpeechText.IsVisible = !showRows;
         AutomationProperties.SetLiveSetting(SpeechText,
             tone is not null ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
         SpeechText.Text = text;

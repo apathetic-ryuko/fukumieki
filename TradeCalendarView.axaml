@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:Fukumieki"
              x:Class="Fukumieki.TradeCalendarView">
     <UserControl.Styles>
         <Style Selector=":is(Button).calendarAction">
@@ -174,30 +175,7 @@
                                     <TextBlock x:Name="DayStatus" Classes="calendarCaption" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <Grid Grid.Row="1">
-                                    <ScrollViewer x:Name="DayTradesScroll" HorizontalScrollBarVisibility="Disabled"
-                                                  VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
-                                        <ScrollViewer.Resources>
-                                            <ResourceDictionary>
-                                                <ResourceDictionary.ThemeDictionaries>
-                                                    <ResourceDictionary x:Key="Light">
-                                                        <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#8063A2" />
-                                                        <SolidColorBrush x:Key="ScrollBarThumbBackgroundColor" Color="#8063A2" />
-                                                        <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#68479A" />
-                                                        <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#4D307B" />
-                                                        <SolidColorBrush x:Key="ScrollBarTrackFill" Color="#EADFF8" />
-                                                        <SolidColorBrush x:Key="ScrollBarTrackFillPointerOver" Color="#EADFF8" />
-                                                    </ResourceDictionary>
-                                                    <ResourceDictionary x:Key="Dark">
-                                                        <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#AA94B6" />
-                                                        <SolidColorBrush x:Key="ScrollBarThumbBackgroundColor" Color="#AA94B6" />
-                                                        <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#DDC6FC" />
-                                                        <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#CAB0ED" />
-                                                        <SolidColorBrush x:Key="ScrollBarTrackFill" Color="#493759" />
-                                                        <SolidColorBrush x:Key="ScrollBarTrackFillPointerOver" Color="#493759" />
-                                                    </ResourceDictionary>
-                                                </ResourceDictionary.ThemeDictionaries>
-                                            </ResourceDictionary>
-                                        </ScrollViewer.Resources>
+                                    <local:DetailScrollViewer x:Name="DayTradesScroll">
                                         <StackPanel x:Name="DayResults" Margin="0,8,0,0" Spacing="8">
                                             <StackPanel x:Name="DayTrades" Spacing="8" IsVisible="False" />
                                             <StackPanel x:Name="DayCashOperationsSection" Spacing="8" IsVisible="False">
@@ -206,7 +184,7 @@
                                                 <StackPanel x:Name="DayCashOperations" Spacing="8" />
                                             </StackPanel>
                                         </StackPanel>
-                                    </ScrollViewer>
+                                    </local:DetailScrollViewer>
                                     <Panel x:Name="DayTradesFade" Height="22" VerticalAlignment="Bottom"
                                            ClipToBounds="True" IsHitTestVisible="False" IsVisible="False">
                                         <Border>

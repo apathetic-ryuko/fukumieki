@@ -53,3 +53,11 @@ internal interface IInstrumentChartData
     Task<ChartCandle[]> GetChartCandlesAsync(string instrumentId, ChartTimeframe timeframe, CancellationToken cancellation);
     IAsyncEnumerable<ChartCandle> WatchChartCandlesAsync(string instrumentId, ChartTimeframe timeframe, CancellationToken cancellation);
 }
+
+internal sealed record ChartFavoriteGroup(string Id, string Name);
+
+internal interface IChartFavoritesData
+{
+    Task<ChartFavoriteGroup[]> GetChartFavoriteGroupsAsync(CancellationToken cancellation);
+    Task<ChartInstrument[]> GetChartFavoritesAsync(string groupId, CancellationToken cancellation);
+}

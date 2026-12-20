@@ -83,6 +83,11 @@ internal sealed class LocalSettingsStore(string path)
     public void SaveActiveAccount(string accountId) =>
         Update(settings => settings with { ActiveAccountId = accountId });
 
+    internal string? ReadChartFavoriteGroup() => Read().ChartFavoriteGroupId;
+
+    internal void SaveChartFavoriteGroup(string groupId) =>
+        Update(settings => settings with { ChartFavoriteGroupId = groupId });
+
     internal PendingMarketClose? ReadPendingMarketClose(string accountKey, string instrumentId) =>
         Read().PendingMarketCloses?.SingleOrDefault(order => order.AccountKey == accountKey && order.InstrumentId == instrumentId);
 
@@ -286,5 +291,6 @@ internal sealed class LocalSettingsStore(string path)
     private sealed record Settings(string? ActiveAccountId = null, string? EncryptedApiToken = null, string? ApiTokenBrokerId = null,
         bool UseDarkTheme = false, bool ShowMascot = true, bool PreventSleep = DefaultPreventSleep,
         int IntradayScale = DefaultIntradayScale, bool MascotTopmost = true, int DailyLossLimit = DefaultDailyLossLimit,
-        int FatalLossLimit = DefaultFatalLossLimit, PendingMarketClose[]? PendingMarketCloses = null);
+        int FatalLossLimit = DefaultFatalLossLimit, PendingMarketClose[]? PendingMarketCloses = null,
+        string? ChartFavoriteGroupId = null);
 }

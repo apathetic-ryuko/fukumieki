@@ -218,48 +218,45 @@
                 <local:TradeCalendarView x:Name="CalendarView" />
             </TabItem>
             <TabItem Header="Intraday" Classes="accountTab">
-                <Grid x:Name="IntradayContent" Focusable="True" IsTabStop="False"
-                      RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="12">
-                    <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Spacing="8">
-                        <StackPanel x:Name="MascotOptions">
-                            <CheckBox x:Name="ShowDailyPanel" Classes="portfolioCheckBox" IsChecked="True"
-                                      Content="Show Daily P&amp;L panel" />
-                            <CheckBox x:Name="PinPanel" Classes="portfolioCheckBox"
-                                      AutomationProperties.Name="Pin Daily P&amp;L panel to this tab"
-                                      ToolTip.Tip="Закрепить маскота и табло на Intraday. На других вкладках они будут в отдельном окне.">
-                                <TextBlock Text="Pin Daily P&amp;L panel to this tab" TextWrapping="Wrap" />
-                            </CheckBox>
-                            <Grid Margin="0,8,0,0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
-                                <TextBlock Classes="portfolioCaption" Text="Масштаб табло" />
-                                <TextBlock x:Name="IntradayScaleValue" Grid.Column="1" Classes="portfolioCaption" Text="125%" />
-                                <Slider x:Name="IntradayScale" Grid.Row="1" Grid.ColumnSpan="2"
-                                        Minimum="75" Maximum="200" Value="125" TickFrequency="5" IsSnapToTickEnabled="True"
-                                        SmallChange="5" LargeChange="25" MinHeight="36"
-                                        AutomationProperties.Name="Масштаб табло, проценты" />
+                <ScrollViewer x:Name="IntradayScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <Grid x:Name="IntradayContent" Focusable="True" IsTabStop="False" MinHeight="{Binding #IntradayScroll.Viewport.Height}"
+                          RowDefinitions="Auto,*" ColumnDefinitions="Auto,*" ColumnSpacing="8" RowSpacing="12">
+                        <StackPanel x:Name="IntradayControls" HorizontalAlignment="Left" VerticalAlignment="Top" Spacing="8">
+                            <StackPanel x:Name="MascotOptions">
+                                <CheckBox x:Name="ShowDailyPanel" Classes="portfolioCheckBox" IsChecked="True"
+                                          Content="Show Daily P&amp;L panel" />
+                                <CheckBox x:Name="PinPanel" Classes="portfolioCheckBox"
+                                          AutomationProperties.Name="Pin Daily P&amp;L panel to this tab"
+                                          ToolTip.Tip="Закрепить маскота и табло на Intraday. На других вкладках они будут в отдельном окне.">
+                                    <TextBlock Text="Pin Daily P&amp;L panel to this tab" TextWrapping="Wrap" />
+                                </CheckBox>
+                                <Grid Margin="0,8,0,0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                                    <TextBlock Classes="portfolioCaption" Text="Масштаб маскота и табло" />
+                                    <TextBlock x:Name="IntradayScaleValue" Grid.Column="1" Classes="portfolioCaption" Text="125%" />
+                                    <Slider x:Name="IntradayScale" Grid.Row="1" Grid.ColumnSpan="2"
+                                            Minimum="75" Maximum="200" Value="125" TickFrequency="5" IsSnapToTickEnabled="True"
+                                            SmallChange="5" LargeChange="25" MinHeight="36"
+                                            AutomationProperties.Name="Масштаб маскота и табло, проценты" />
+                                </Grid>
+                                <Button Classes="portfolioButton" Content="Поговорить с маскотом" Margin="0,8,0,0"
+                                        Click="TalkToMascot" />
+                            </StackPanel>
+                            <Grid ColumnDefinitions="Auto,160" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+                                <TextBlock Classes="portfolioCaption" Text="Daily loss limit, ₽" VerticalAlignment="Center" />
+                                <NumericUpDown x:Name="DailyLossLimitInput" Grid.Column="1" Classes="portfolioField limitInput"
+                                               Increment="1000" ParsingNumberStyle="Integer,AllowThousands"
+                                               AutomationProperties.Name="Daily loss limit, рубли" />
+                                <TextBlock Grid.Row="1" Classes="portfolioCaption" Text="Fatal loss limit, %" VerticalAlignment="Center" />
+                                <NumericUpDown x:Name="FatalLossLimitInput" Grid.Row="1" Grid.Column="1" Classes="portfolioField limitInput"
+                                               Increment="1" ParsingNumberStyle="Integer"
+                                               AutomationProperties.Name="Fatal loss limit, проценты" />
                             </Grid>
-                            <Button Classes="portfolioButton" Content="Поговорить с маскотом" Margin="0,8,0,0"
-                                    Click="TalkToMascot" />
                         </StackPanel>
-                        <StackPanel Spacing="4" HorizontalAlignment="Left">
-                            <TextBlock Classes="portfolioCaption" Text="Daily loss limit, ₽" />
-                            <NumericUpDown x:Name="DailyLossLimitInput" Classes="portfolioField"
-                                           Width="160" Minimum="0" Increment="1000" FormatString="N0"
-                                           ParsingNumberStyle="Integer,AllowThousands" ClipValueToMinMax="True"
-                                           AllowSpin="False" ShowButtonSpinner="False"
-                                           AutomationProperties.Name="Daily loss limit, рубли" />
-                        </StackPanel>
-                        <StackPanel Spacing="4" HorizontalAlignment="Left">
-                            <TextBlock Classes="portfolioCaption" Text="Fatal loss limit, %" />
-                            <NumericUpDown x:Name="FatalLossLimitInput" Classes="portfolioField"
-                                           Width="160" Minimum="0" Increment="1" FormatString="N0"
-                                           ParsingNumberStyle="Integer" ClipValueToMinMax="True"
-                                           AllowSpin="False" ShowButtonSpinner="False"
-                                           AutomationProperties.Name="Fatal loss limit, проценты" />
-                        </StackPanel>
-                    </StackPanel>
-                    <Panel x:Name="IntradayDock" Grid.Column="1" IsVisible="False" Margin="8,0,0,0" />
-                    <local:InstrumentChartView x:Name="IntradayChart" Grid.Row="1" Grid.ColumnSpan="2" MinHeight="280" />
-                </Grid>
+                        <Panel x:Name="IntradayDock" Grid.Column="1" IsVisible="False"
+                               HorizontalAlignment="Right" VerticalAlignment="Top" />
+                        <local:InstrumentChartView x:Name="IntradayChart" Grid.Row="1" Grid.ColumnSpan="2" MinHeight="160" />
+                    </Grid>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"

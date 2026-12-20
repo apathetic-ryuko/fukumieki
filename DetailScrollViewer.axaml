@@ -1,0 +1,27 @@
+<ScrollViewer xmlns="https://github.com/avaloniaui"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              x:Class="Fukumieki.DetailScrollViewer"
+              HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
+    <ScrollViewer.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#8063A2" />
+                    <SolidColorBrush x:Key="ScrollBarThumbBackgroundColor" Color="#8063A2" />
+                    <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#68479A" />
+                    <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#4D307B" />
+                    <SolidColorBrush x:Key="ScrollBarTrackFill" Color="#EADFF8" />
+                    <SolidColorBrush x:Key="ScrollBarTrackFillPointerOver" Color="#EADFF8" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#AA94B6" />
+                    <SolidColorBrush x:Key="ScrollBarThumbBackgroundColor" Color="#AA94B6" />
+                    <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#DDC6FC" />
+                    <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#CAB0ED" />
+                    <SolidColorBrush x:Key="ScrollBarTrackFill" Color="#493759" />
+                    <SolidColorBrush x:Key="ScrollBarTrackFillPointerOver" Color="#493759" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </ScrollViewer.Resources>
+</ScrollViewer>

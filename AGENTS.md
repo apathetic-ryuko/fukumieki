@@ -29,10 +29,15 @@ dotnet run --project Fukumieki.Desktop.csproj
 | Подтверждение сделки, выставление и сверка заявок | [PortfolioWindow.Trading.cs](PortfolioWindow.Trading.cs), [TradingOrders.cs](Brokers/TradingOrders.cs), [TBankTradingOrders.cs](Brokers/TBankTradingOrders.cs) |
 | Плавающее окно, бабл реплик и каталог сценариев | [MascotWindow.axaml](MascotWindow.axaml), [MascotWindow.axaml.cs](MascotWindow.axaml.cs), [MascotSpeechBubble.axaml](MascotSpeechBubble.axaml), [MascotSpeechBubble.axaml.cs](MascotSpeechBubble.axaml.cs), [MascotPhrases.cs](Mascot/MascotPhrases.cs), [phrases.ru.json](Mascot/phrases.ru.json) |
 | Настройки, шифрование и диалоги токена | [LocalSettingsStore.cs](LocalSettingsStore.cs), [ApiTokenProtection.cs](ApiTokenProtection.cs), [ApiTokenDialog.axaml.cs](ApiTokenDialog.axaml.cs), [RemoveApiTokenDialog.axaml.cs](RemoveApiTokenDialog.axaml.cs) |
-| Темы, общие стили и ресурсы | [ThemeResources.axaml](ThemeResources.axaml), [PortfolioStyles.axaml](PortfolioStyles.axaml), [Assets](Assets/) |
+| Темы, общие контролы, стили экранов и ресурсы | [ThemeResources.axaml](ThemeResources.axaml), [ControlStyles.axaml](ControlStyles.axaml), [DetailScrollViewer.axaml](DetailScrollViewer.axaml), [PortfolioStyles.axaml](PortfolioStyles.axaml), [Assets](Assets/) |
 | Предотвращение сна Windows и ZIP для выпуска | [WindowsSleepRequest.cs](WindowsSleepRequest.cs), [package-release.ps1](scripts/package-release.ps1), [Fukumieki.Desktop.csproj](Fukumieki.Desktop.csproj), [app.manifest](app.manifest) |
 
 ## Поведение, на которое опирается приложение
+
+### Общие контролы
+
+- Переиспользуй классы из [ControlStyles.axaml](ControlStyles.axaml) и цветовые роли и шаблон фокуса `PortfolioFocusAdorner` из [ThemeResources.axaml](ThemeResources.axaml). Для кнопок используй `portfolioButton` с модификатором `primary` для основного действия, для чекбоксов — `portfolioCheckBox`, для переключателей настроек — `appSetting`, для полей — `portfolioField` с модификатором `limitInput` для целочисленных лимитов. Подписи, проверку значений и действия задаёт экран. Размеры и состояния описаны в [гайде по айдентике](docs/visual-identity.md#общие-контролы).
+- Для длинных списков внутри карточек используй [DetailScrollViewer](DetailScrollViewer.axaml) с ограниченной высотой, как в детализации дня календаря и в отчёте маскота о закрытии позиций. Заголовок, итоги и кнопки размещай за пределами прокручиваемой области. Вертикальная полоса появляется при переполнении и использует палитру карточки.
 
 ### Счёт, календарь и настройки
 
@@ -68,6 +73,7 @@ dotnet run --project Fukumieki.Desktop.csproj
 После изменения кода запусти `dotnet test tests/Fukumieki.Tests.csproj`, собери приложение и выбери ручные проверки по затронутой области.
 
 - **Интерфейс.** Проверь затронутые вкладки в обеих темах при обычном размере окна и при 640 × 480. Для календаря сравни месяцы с четырьмя и шестью неделями, проверь переключатели недельных итогов и USD, выделение дня и доступность полной суммы в подсказке.
+- **Общие контролы.** В обеих темах проверь видимость фокуса при навигации с клавиатуры, выбранное и недоступное состояния. Проверь короткий и длинный списки в `DetailScrollViewer`: полоса появляется при переполнении, последняя строка доступна, заголовок и кнопки остаются на месте.
 - **История и расчёты.** Используй частичные закрытия одной позиции в один и в разные дни, разворот, комиссии и события по обе стороны полуночи МСК. Проверь повторное открытие закэшированного месяца, ручное обновление и смену счёта во время загрузки.
 - **График.** Проверь поиск по тикеру или названию, смену интервала, обновление текущей свечи, маркер позиции при смене счёта и остановку потока при уходе с Intraday.
 - **Маскот.** Проверь первое появление после запуска со скрытым маскотом, плавное исчезновение реплики и оба исхода скрытия. Проверь меню и команду «Закрыть приложение» в плавающем и закреплённом режимах, включая сохранение видимости при следующем запуске.
@@ -80,5 +86,5 @@ dotnet run --project Fukumieki.Desktop.csproj
 ## Документация и выпуск
 
 - В README используются [портфель с маскотом](docs/portfolio-preview.png), [Intraday со свечами и закреплённым маскотом](docs/intraday-preview.png) и [три риск-алерта](docs/mascot-risk-alerts.png). Для скриншотов используй демоданные. В примере «КОД КРАСНЫЙ» показывай настройку 25%.
-- При выпуске согласуй `Version` в проекте, четырёхкомпонентную версию в манифесте, тег и примеры имён файлов в README. Запусти [скрипт упаковки](scripts/package-release.ps1) из исходников тега. Команда и назначение архивов описаны в [разделе README о выпуске](README.md#zip-для-github-releases).
+- [Скрипт выпуска](scripts/release.ps1) согласует `Version` в проекте, четырёхкомпонентную версию в манифесте и тег. [Инструкция по выпуску](docs/releasing.md) описывает автоматический и ручной порядок. Для ручной сборки из исходников тега используй [скрипт упаковки](scripts/package-release.ps1).
 - Скрипт помещает в `bin/releases/` два ZIP для Windows x64, со встроенной средой .NET и с суффиксом `dotnet10-required`. Перед публикацией проверь распаковку, версию приложения и наличие среды в соответствующем архиве. Приложи оба ZIP к релизу GitHub, добавь краткий список изменений и сверь контрольные суммы загруженных файлов.

@@ -19,6 +19,8 @@ public sealed partial class PortfolioWindow
     private CancellationTokenSource? _polling;
     private bool _pollingTracksProfit;
     private bool _mascotReady;
+    private bool _mascotGreetingReady;
+    private bool _mascotGreeted;
     private PixelPoint? _lastDockedOrigin;
     private decimal? _dailyProfit;
     private DateOnly _dailyProfitDay;
@@ -68,7 +70,14 @@ public sealed partial class PortfolioWindow
         panel.HideRequested += () => MascotToggle.IsChecked = false;
         panel.CloseApplicationRequested += Close;
         panel.ClosePositionRequested += ClosePositionFromBoard;
+        panel.Loaded += (_, _) => TryGreetMascot();
         return panel;
+    }
+
+    private void TryGreetMascot()
+    {
+        if (_mascotGreetingReady && !_mascotGreeted && _intraday is { IsLoaded: true })
+            _mascotGreeted = TryShowMascotMessage(MascotPhrases.Pick(MascotScenario.Greeting));
     }
 
     private void TalkToMascot(object? sender, RoutedEventArgs e) => _intraday?.Talk();
@@ -93,27 +102,22 @@ public sealed partial class PortfolioWindow
     {
         var pinned = !_closed && MascotToggle.IsChecked == true && _intraday is not null &&
             PinPanel.IsChecked == true && AccountViews.SelectedIndex == 2;
-        var requestedScale = IntradayScale.Value / 100;
-        var availableWidth = Math.Max(1, ClientSize.Width - 264);
-        var availableHeight = Math.Max(1, ClientSize.Height - 56);
-        var compact = pinned && (ClientSize.Width < 980 ||
-            ClientSize.Width - IntradayPanel.MascotSize * requestedScale < 540 ||
-            (IntradayPanel.FloatingHeight * requestedScale > availableHeight &&
-             IntradayPanel.CompactWidth * requestedScale <= availableWidth));
         var portfolio = AccountViews.SelectedIndex == 0;
-        var baseWidth = compact ? IntradayPanel.CompactWidth : IntradayPanel.MascotSize;
-        var baseHeight = compact ? IntradayPanel.CompactHeight : IntradayPanel.FloatingHeight;
-        var scale = pinned ? Math.Min(requestedScale, Math.Min(availableWidth / baseWidth, availableHeight / baseHeight)) : 1;
-        var width = Math.Ceiling(baseWidth * scale);
         IntradayDock.IsVisible = pinned;
-        IntradayDock.VerticalAlignment = VerticalAlignment.Top;
-        Grid.SetRowSpan(IntradayDock, pinned && !compact ? 2 : 1);
-        Grid.SetColumnSpan(IntradayChart, pinned && !compact ? 1 : 2);
-        IntradayChart.Height = Math.Max(280, ClientSize.Height - (compact ? Math.Max(300, baseHeight * scale + 115) : 325));
         if (pinned)
         {
+            const double preferredChartHeight = 280;
+            var availableWidth = IntradayContent.Bounds.Width > 0
+                ? Math.Max(1, IntradayContent.Bounds.Width - IntradayControls.Bounds.Width - IntradayContent.ColumnSpacing)
+                : MascotSpeechBubble.WideWidth;
+            var rowBudget = IntradayScroll.Viewport.Height - IntradayContent.RowSpacing;
+            var availableHeight = Math.Max(1, Math.Max(IntradayControls.Bounds.Height, rowBudget - preferredChartHeight));
+            var scale = Math.Min(IntradayScale.Value / 100, Math.Min(
+                availableWidth / IntradayPanel.DockedPairWidth, availableHeight / IntradayPanel.DockedBoardHeight));
+            var pairWidth = IntradayPanel.DockedPairWidth * scale;
+            var width = Math.Min(availableWidth, Math.Ceiling(Math.Max(pairWidth, MascotSpeechBubble.WideWidth)));
             IntradayDock.Width = width;
-            _intraday!.SetLayout(compact, scale, ShowDailyPanel.IsChecked == true);
+            _intraday!.SetLayout(true, scale, ShowDailyPanel.IsChecked == true, width);
             if (_intraday.Parent != IntradayDock) IntradayDock.Children.Add(_intraday);
         }
         else
@@ -126,8 +130,7 @@ public sealed partial class PortfolioWindow
         AccountHeader.HorizontalAlignment = portfolio ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
         AccountPanel.Margin = portfolio ? new Thickness(24, 16) : new Thickness(8, 4);
         if (_viewScroll is null || _viewBody is null) return;
-        _viewScroll.VerticalScrollBarVisibility = AccountViews.SelectedIndex == 1
-            ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        _viewScroll.VerticalScrollBarVisibility = portfolio ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         _viewBody.Margin = portfolio ? new Thickness(24, 16, 24, 24) : new Thickness(24, 8, 24, 12);
         _viewBody.RowSpacing = portfolio ? 16 : 8;
     }

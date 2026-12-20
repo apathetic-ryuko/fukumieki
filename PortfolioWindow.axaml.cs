@@ -46,6 +46,7 @@ public sealed partial class PortfolioWindow : Window
         _settings = settings;
         _marketClose = new MarketCloseService(settings);
         InitializeComponent();
+        IntradayChart.UseSettings(settings);
         var (savedAccountId, hasSavedApiToken, useDarkTheme, showMascot, preventSleep, intradayScale, mascotTopmost,
             dailyLossLimit, fatalLossLimit) = ReadPreferences();
         MascotToggle.IsChecked = showMascot;
@@ -68,6 +69,7 @@ public sealed partial class PortfolioWindow : Window
         ApplyTheme(useDarkTheme);
         _savedAccountId = savedAccountId;
         _hasSavedApiToken = hasSavedApiToken;
+        _mascotGreetingReady = !hasSavedApiToken;
         ShowPositions(DemoPositions);
         AccountPicker.SelectionChanged += ChangeAccount;
         AccountViews.TemplateApplied += (_, e) =>
@@ -85,8 +87,15 @@ public sealed partial class PortfolioWindow : Window
             UpdateIntraday();
             if (AccountViews.SelectedIndex == 2) InitializeIntradayChart();
             if (_viewScroll is not null) _viewScroll.Offset = default;
+            IntradayScroll.Offset = default;
         };
         SizeChanged += (_, _) => ArrangeIntraday();
+        IntradayContent.SizeChanged += (_, _) => ArrangeIntraday();
+        IntradayControls.SizeChanged += (_, _) => ArrangeIntraday();
+        IntradayScroll.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ScrollViewer.ViewportProperty) ArrangeIntraday();
+        };
         IntradayDock.LayoutUpdated += (_, _) =>
         {
             if (_intraday is { } panel && panel.Parent == IntradayDock && TopLevel.GetTopLevel(panel) is not null)
@@ -105,7 +114,7 @@ public sealed partial class PortfolioWindow : Window
             }
             catch (Exception error) when (LocalSettingsStore.IsStorageError(error))
             {
-                if (!_closed) ShowAccountSettingsError("Не удалось сохранить масштаб табло.");
+                if (!_closed) ShowAccountSettingsError("Не удалось сохранить масштаб маскота и табло.");
             }
         }
 
@@ -553,6 +562,12 @@ public sealed partial class PortfolioWindow : Window
         finally
         {
             _isTokenDialogOpen = false;
+        }
+
+        if (unlock && !_closed)
+        {
+            _mascotGreetingReady = true;
+            TryGreetMascot();
         }
 
         if (credentials is null || _closed)

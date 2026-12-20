@@ -11,7 +11,7 @@ public sealed partial class PortfolioWindow
     private readonly MarketCloseService _marketClose;
     private bool _closingPosition;
     private string? _positionCloseResult;
-    private string? _positionCloseReport;
+    private MascotReport? _positionCloseReport;
 
     private void ClosePositionFromBoard(IntradayPosition position) => _ = ClosePositionsAsync(position);
 
@@ -95,15 +95,15 @@ public sealed partial class PortfolioWindow
         TryShowMascotMessage("Отправляю заявки на закрытие…");
         var report = await _marketClose.CloseAllAsync(trading, accountKey, account.Id, positions, cancellation);
         if (_closed) return;
-        var lines = report.Select(entry => $"{entry.Ticker} · {DescribeBatchEntry(entry)}");
-        _positionCloseReport = $"Рыночное закрытие\nСчёт «{account.Name}»\n\n{string.Join("\n", lines)}";
+        var rows = report.Select(entry => new MascotReportRow(entry.Ticker, DescribeBatchEntry(entry))).ToArray();
+        _positionCloseReport = new("Рыночное закрытие", $"Счёт «{account.Name}»", rows);
         TryShowPositionCloseResult();
     }
 
     private void QueuePositionCloseResult(IntradayPosition? position, string message)
     {
         if (_closed) return;
-        if (position is null) _positionCloseReport = message;
+        if (position is null) _positionCloseReport = new(message);
         else _positionCloseResult = $"{position.Ticker}. {message}";
         TryShowPositionCloseResult();
     }
@@ -120,7 +120,7 @@ public sealed partial class PortfolioWindow
             _positionCloseResult = null;
     }
 
-    private async Task ShowCloseReportAsync(IntradayPanel panel, string report)
+    private async Task ShowCloseReportAsync(IntradayPanel panel, MascotReport report)
     {
         _positionCloseReport = null;
         var result = await panel.ShowReportAsync(report);

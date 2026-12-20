@@ -16,6 +16,7 @@
                 <ColorPaletteResources x:Key="Dark" Accent="#DDC6FC" />
             </FluentTheme.Palettes>
         </FluentTheme>
+        <StyleInclude Source="avares://fukumieki/ControlStyles.axaml" />
         <StyleInclude Source="avares://fukumieki/PortfolioStyles.axaml" />
         <Style Selector=":is(Window)">
             <Setter Property="Icon" Value="/Assets/fukumieki-candlesticks.ico" />

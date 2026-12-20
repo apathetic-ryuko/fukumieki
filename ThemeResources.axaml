@@ -1,5 +1,10 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Template x:Key="PortfolioFocusAdorner">
+        <Border Margin="-5" CornerRadius="15" IsHitTestVisible="False"
+                BorderThickness="2" BorderBrush="{DynamicResource AccentBrush}" />
+    </Template>
+
     <Color x:Key="MascotSpeechMiddleColor">#FFFEFC</Color>
     <Color x:Key="MascotSpeechWarmColor">#FFF6ED</Color>
     <LinearGradientBrush x:Key="MascotSpeechBackgroundBrush" StartPoint="0%,50%" EndPoint="100%,50%">

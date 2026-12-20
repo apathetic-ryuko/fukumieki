@@ -10,8 +10,44 @@ using Tinkoff.InvestApi.V1;
 
 namespace Fukumieki;
 
-internal sealed partial class TBankPortfolio : IInstrumentChartData
+internal sealed partial class TBankPortfolio : IInstrumentChartData, IChartFavoritesData
 {
+    public async Task<ChartFavoriteGroup[]> GetChartFavoriteGroupsAsync(CancellationToken cancellation)
+    {
+        try
+        {
+            var response = await _client.Instruments.GetFavoriteGroupsAsync(new GetFavoriteGroupsRequest(),
+                deadline: Deadline(), cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
+            return response.Groups.Select(row => new ChartFavoriteGroup(row.GroupId,
+                First(row.GroupName) ?? "Избранное")).ToArray();
+        }
+        catch (RpcException error)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            throw BrokerError(error);
+        }
+    }
+
+    public async Task<ChartInstrument[]> GetChartFavoritesAsync(string groupId, CancellationToken cancellation)
+    {
+        try
+        {
+            var response = await _client.Instruments.GetFavoritesAsync(new GetFavoritesRequest { GroupId = groupId },
+                deadline: Deadline(), cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
+            return response.FavoriteInstruments
+                .Select(row => new ChartInstrument(First(row.Uid, row.Figi) ?? "",
+                    First(row.Ticker, row.Figi, row.Uid) ?? "", row.Name, row.ClassCode))
+                .Where(row => row.Id.Length > 0)
+                .DistinctBy(row => row.Id)
+                .ToArray();
+        }
+        catch (RpcException error)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            throw BrokerError(error);
+        }
+    }
+
     public async Task<ChartInstrument[]> FindChartInstrumentsAsync(string query, CancellationToken cancellation)
     {
         try
