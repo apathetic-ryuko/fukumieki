@@ -15,7 +15,7 @@
             font: 600 12px "Segoe UI", sans-serif;
             pointer-events: none;
         }
-        #instrument-title, #candle-ohlc {
+        #instrument-title, #candle-ohlc, #trend-info {
             width: fit-content;
             max-width: 100%;
             box-sizing: border-box;
@@ -54,6 +54,7 @@
             <span>C <b></b></span>
             <span><b></b></span>
         </div>
+        <div id="trend-info" hidden></div>
     </div>
     <script>/* LIGHTWEIGHT_CHARTS */</script>
     <script>
@@ -76,10 +77,15 @@
         });
         const candles = chart.addSeries(LightweightCharts.CandlestickSeries);
         const ohlc = document.getElementById('candle-ohlc');
+        const trendInfo = document.getElementById('trend-info');
         const ohlcValues = ohlc.querySelectorAll('b');
         let hoveredTime;
         function showOhlc(row) {
             hoveredTime = row?.time;
+            const point = trend?.byTime.get(row?.time);
+            trendInfo.hidden = !point;
+            if (point) trendInfo.textContent = [point.label, point.detail, trend.warnings.get(row.time),
+                point.event !== point.pivot?.warning ? point.event : null].filter(Boolean).join(' · ');
             ohlc.hidden = !row;
             if (!row) return;
 
@@ -127,6 +133,179 @@
         let darkTheme = true;
         let redrawPosition;
         let revision = -1;
+        let trend = null;
+        let requestTrendDraw;
+        function trendLayer(background) {
+            return {
+                zOrder: () => background ? 'bottom' : 'normal',
+                renderer: () => ({
+                    draw(target) {
+                        if (!trend) return;
+                        const scale = chart.timeScale();
+                        const visible = scale.getVisibleLogicalRange();
+                        if (!visible) return;
+                        const { points, lines, pivots } = trend;
+                        const start = Math.max(0, Math.floor(visible.from) - 1);
+                        const end = Math.min(points.length, Math.ceil(visible.to) + 2);
+                        const x = i => scale.logicalToCoordinate(i);
+                        const y = price => candles.priceToCoordinate(price);
+                        const half = scale.options().barSpacing / 2;
+                        target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+                            ctx.save();
+                            if (background) {
+                                for (let i = start; i < end;) {
+                                    const side = points[i].direction;
+                                    let j = i + 1;
+                                    while (j < end && points[j].direction === side) j++;
+                                    if (side) {
+                                        ctx.fillStyle = side > 0
+                                            ? (darkTheme ? '#37c68829' : '#20946323')
+                                            : (darkTheme ? '#ee496337' : '#dc344621');
+                                        const left = Math.round(x(i) - half);
+                                        ctx.fillRect(left, 0, Math.round(x(j - 1) + half) - left, mediaSize.height);
+                                    }
+                                    i = j;
+                                }
+                            } else if (lines) {
+                                const accent = darkTheme ? '#ddc6fc' : '#68479a';
+                                const gold = darkTheme ? '#f5bc72' : '#995416';
+                                ctx.lineWidth = 1.5;
+                                function line(color, values) {
+                                    ctx.strokeStyle = color;
+                                    ctx.beginPath();
+                                    for (const [i, price] of values) {
+                                        if (price != null) ctx.lineTo(x(i), y(price));
+                                    }
+                                    ctx.stroke();
+                                }
+                                if (pivots.length) line(accent, pivots.map(p => [p.index, p.price]));
+                                if (half >= 3.5) {
+                                    ctx.save();
+                                    ctx.setLineDash([4, 4]);
+                                    ctx.lineWidth = 1;
+                                    for (let i = start; i < end; i++) {
+                                        const level = points[i].brokenLevel;
+                                        if (level) line(gold, [[level.index, level.price], [i, level.price]]);
+                                    }
+                                    ctx.restore();
+                                }
+                                for (const key of ['first', 'second']) {
+                                    const values = [];
+                                    for (let i = start; i < end; i++) {
+                                        if (points[i][key] != null) values.push([i, points[i][key]]);
+                                    }
+                                    if (values.length) line(key === 'first' ? accent : gold, values);
+                                }
+                                ctx.font = '600 11px "Segoe UI", sans-serif';
+                                ctx.textAlign = 'center';
+                                const labels = [];
+                                const overlaps = (left, right, top, bottom) => labels.some(b =>
+                                    b.left < right && b.right > left && b.top < bottom && b.bottom > top);
+                                function eventBox(left, top, width) {
+                                    ctx.fillStyle = darkTheme ? '#352b3c' : '#f8f1fa';
+                                    ctx.fillRect(left, top, width, 15);
+                                }
+                                function annotateBreak(i, text, price) {
+                                    const cx = x(i);
+                                    if (cx < 0 || cx > mediaSize.width) return;
+                                    const width = ctx.measureText(text).width + 6;
+                                    const cy = y(price);
+                                    const top = cy - 7.5, bottom = cy + 7.5;
+                                    if (top < 0 || bottom > mediaSize.height) return;
+                                    for (const side of [1, -1]) {
+                                        const tip = cx + side * half;
+                                        const tail = tip + side * 15;
+                                        const left = side > 0 ? tail : tail - width;
+                                        const right = left + width;
+                                        if (left < 0 || right > mediaSize.width) continue;
+                                        const box = {left: Math.min(tip, left), right: Math.max(tip, right), top, bottom};
+                                        if (overlaps(box.left, box.right, top, bottom)) continue;
+                                        labels.push(box);
+                                        ctx.strokeStyle = gold;
+                                        ctx.beginPath();
+                                        ctx.moveTo(tail, cy);
+                                        ctx.lineTo(tip, cy);
+                                        ctx.lineTo(tip + side * 4, cy - 3);
+                                        ctx.moveTo(tip, cy);
+                                        ctx.lineTo(tip + side * 4, cy + 3);
+                                        ctx.stroke();
+                                        eventBox(left, top, width);
+                                        ctx.fillStyle = gold;
+                                        ctx.fillText(text, left + width / 2, cy + 3.5);
+                                        return;
+                                    }
+                                }
+                                function annotate(i, text, price, above, event) {
+                                    const width = ctx.measureText(text).width + 6;
+                                    const left = Math.max(0, Math.min(x(i) - width / 2, mediaSize.width - width));
+                                    const right = left + width;
+                                    for (let step = 0; step < (event ? 4 : 1); step++) {
+                                        const top = y(price) + (above ? -19 - step * 17 : 4 + step * 17);
+                                        const bottom = top + 15;
+                                        if (top < 0 || bottom > mediaSize.height) continue;
+                                        if (overlaps(left, right, top, bottom)) continue;
+                                        labels.push({left, right, top, bottom});
+                                        if (event) eventBox(left, top, width);
+                                        ctx.fillStyle = event ? gold : accent;
+                                        ctx.fillText(text, left + width / 2, top + 11);
+                                        break;
+                                    }
+                                }
+                                if (half >= 2) for (const p of pivots) {
+                                    if (p.index >= start && p.index < end)
+                                        annotate(p.index, p.label, p.price, p.label.endsWith('H'), false);
+                                }
+                                ctx.font = '600 10px "Segoe UI", sans-serif';
+                                if (half >= 2) for (const p of pivots) {
+                                    if (p.warning && p.index >= start && p.index < end)
+                                        annotate(p.index, p.warning, p.price, p.label.endsWith('H'), true);
+                                }
+                                if (half >= 3.5) for (let i = start; i < end; i++) {
+                                    const event = points[i].event;
+                                    if (!event || event === points[i].pivot?.warning) continue;
+                                    if (points[i].brokenLevel) {
+                                        annotateBreak(i, event, points[i].brokenLevel.price);
+                                        continue;
+                                    }
+                                    const above = event.endsWith('↑');
+                                    const row = trend.rows[i];
+                                    annotate(i, event, above ? row.high : row.low, above, true);
+                                }
+                            }
+                            ctx.restore();
+                        });
+                    }
+                })
+            };
+        }
+        const trendViews = [trendLayer(true), trendLayer(false)];
+        candles.attachPrimitive({
+            attached: ({ requestUpdate }) => { requestTrendDraw = requestUpdate; },
+            paneViews: () => trendViews
+        });
+        chart.timeScale().subscribeVisibleLogicalRangeChange(range => {
+            if (!trend || !range) return;
+            if (range.from > 50) trend.armed = true;
+            else if (trend.armed || (range.from < trend.left - 1 && trend.left <= 50)) {
+                trend.armed = false;
+                trend.left = -Infinity;
+                window.chrome?.webview?.postMessage('older:' + revision);
+            }
+        });
+        window.setTrend = (id, payload, intraday, preserve) => {
+            if (id < revision) return;
+            window.setCandles(id, payload.rows, intraday, preserve, payload.initialBars);
+            const pivots = payload.points.map(p => p.pivot).filter(Boolean);
+            trend = {
+                rows: payload.rows, points: payload.points, lines: payload.lines, armed: false,
+                pivots,
+                warnings: new Map(pivots.filter(p => p.warning).map(p => [payload.rows[p.index].time, p.warning])),
+                byTime: new Map(payload.points.map((p, i) => [payload.rows[i].time, p]))
+            };
+            trend.left = chart.timeScale().getVisibleLogicalRange()?.from ?? 0;
+            trend.armed = trend.left > 50;
+            requestTrendDraw?.();
+        };
         let lastTime;
         let positionRevision = -1;
         let titleRevision = -1;
@@ -225,8 +404,9 @@
         };
         window.setTheme(true);
 
-        window.setCandles = (id, rows, intraday, preserveRange = false) => {
+        window.setCandles = (id, rows, intraday, preserveRange = false, initialBars = 100) => {
             if (id < revision) return;
+            trend = null;
             revision = id;
             const range = preserveRange ? chart.timeScale().getVisibleRange() : null;
             const precision = rows.reduce((max, row) => Math.max(max,
@@ -235,12 +415,12 @@
                     return (mantissa.split('.')[1]?.length ?? 0) - Number(exponent);
                 })), 2);
             candles.applyOptions({ priceFormat: { type: 'price', precision, minMove: 10 ** -precision } });
-            chart.applyOptions({ timeScale: { timeVisible: intraday } });
+            chart.applyOptions({ timeScale: { timeVisible: intraday, lockVisibleTimeRangeOnResize: initialBars !== 100 } });
             candles.setData(rows);
             showOhlc(undefined);
             lastTime = rows.at(-1)?.time;
             if (rows.length && range) chart.timeScale().setVisibleRange(range);
-            else if (rows.length) chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, rows.length - 100), to: rows.length + 3 });
+            else if (rows.length) chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, rows.length - initialBars), to: rows.length + 3 });
         };
         window.updateCandle = (id, row) => {
             if (id !== revision || (lastTime !== undefined && row.time < lastTime)) return;

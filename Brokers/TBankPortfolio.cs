@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Tinkoff.InvestApi;
@@ -17,9 +18,17 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
     private readonly ServiceProvider _services;
     private readonly InvestApiClient _client;
     private readonly OperationsService.OperationsServiceClient _operations;
+    private readonly InstrumentsService.InstrumentsServiceClient _instrumentService;
+    private readonly OrdersService.OrdersServiceClient _orders;
     private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<string, Instrument> _instruments = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _instrumentRetryAfter = new(StringComparer.Ordinal);
     private long _intradayQuotesRetryAfter;
+    private const string UsdFutureId = "USDRUBF_SPBFUT";
+    private readonly SemaphoreSlim _usdQuoteGate = new(1);
+    private readonly ConcurrentDictionary<DateOnly, UsdRate> _historicalUsdRates = new();
+    private DateTimeOffset _nextUsdQuote;
+    private UsdRate? _cachedUsdQuote;
 
     public TBankPortfolio(string token, TBankTradeHistoryCache tradeHistoryCache)
         : this(token, tradeHistoryCache, TimeProvider.System, null)
@@ -27,7 +36,8 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
     }
 
     internal TBankPortfolio(string token, TBankTradeHistoryCache tradeHistoryCache, TimeProvider clock,
-        OperationsService.OperationsServiceClient? operations)
+        OperationsService.OperationsServiceClient? operations,
+        InstrumentsService.InstrumentsServiceClient? instruments = null, OrdersService.OrdersServiceClient? orders = null)
     {
         _tradeHistoryCache = tradeHistoryCache;
         _clock = clock;
@@ -40,6 +50,8 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
             .BuildServiceProvider();
         _client = _services.GetRequiredService<InvestApiClient>();
         _operations = operations ?? _client.Operations;
+        _instrumentService = instruments ?? _client.Instruments;
+        _orders = orders ?? _client.Orders;
     }
 
     public void Dispose() => _services.Dispose();
@@ -98,7 +110,11 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
     public Task<BrokerPortfolio> GetIntradayPortfolioAsync(string accountId, CancellationToken cancellation) =>
         LoadPortfolioAsync(accountId, intraday: true, cancellation);
 
-    private async Task<BrokerPortfolio> LoadPortfolioAsync(string accountId, bool intraday, CancellationToken cancellation)
+    public Task<BrokerPortfolio> GetTrailingPortfolioAsync(string accountId, CancellationToken cancellation) =>
+        LoadPortfolioAsync(accountId, intraday: true, cancellation, trailing: true);
+
+    private async Task<BrokerPortfolio> LoadPortfolioAsync(string accountId, bool intraday, CancellationToken cancellation,
+        bool trailing = false)
     {
         try
         {
@@ -108,17 +124,40 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
             if (intraday)
             {
                 var mapped = positions.Select(row => MapPosition(row, GetCachedInstrument(row), null)).ToArray();
+                var missingCurrency = positions.Where((row, index) => row.ExpectedYield is not null &&
+                    IntradayEstimate.IsOpenInstrument(mapped[index]) && mapped[index].Result is null).ToArray();
+                if (missingCurrency.Length > 0)
+                {
+                    await LoadInstrumentMetadataAsync(missingCurrency, cancellation).ConfigureAwait(false);
+                    for (var i = 0; i < mapped.Length; i++)
+                    {
+                        if (mapped[i].Result is null && GetCachedInstrument(positions[i]) is { } instrument)
+                            mapped[i] = MapPosition(positions[i], instrument, null);
+                    }
+                }
                 var open = mapped.Select((position, index) => (position, index))
                     .Where(row => IntradayEstimate.IsOpenInstrument(row.position)).Take(2).ToArray();
                 var quote = open is [var single]
                     ? await GetIntradayQuoteAsync(positions[single.index], single.position, cancellation).ConfigureAwait(false)
                     : null;
+                if (trailing && open is [var only] && quote is not null &&
+                    only.position.Average?.Unit == quote.Price.Unit)
+                    mapped[only.index] = only.position with { Last = quote.Price };
+                else if (trailing && open.Length > 1)
+                {
+                    var quotes = await GetFuturesPricesAsync(positions, cancellation).ConfigureAwait(false);
+                    for (var i = 0; i < mapped.Length; i++)
+                    {
+                        if (mapped[i].Kind is PortfolioAssetKind.Future or PortfolioAssetKind.NeoAsset &&
+                            mapped[i].Average?.Unit == (mapped[i].Kind == PortfolioAssetKind.NeoAsset ? "USD" : "п.") &&
+                            quotes.TryGetValue(InstrumentKey(positions[i]), out var last))
+                            mapped[i] = MapPosition(positions[i], GetCachedInstrument(positions[i]), last);
+                    }
+                }
                 return new BrokerPortfolio(valuation, mapped) { SinglePositionQuote = quote };
             }
 
-            await Parallel.ForEachAsync(positions.DistinctBy(InstrumentKey),
-                new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = 4 },
-                async (position, token) => await CacheInstrumentAsync(position, token).ConfigureAwait(false)).ConfigureAwait(false);
+            await LoadInstrumentMetadataAsync(positions, cancellation).ConfigureAwait(false);
             var prices = await GetFuturesPricesAsync(positions, cancellation).ConfigureAwait(false);
             return new BrokerPortfolio(valuation, positions.Select(position =>
                 MapPosition(position, GetCachedInstrument(position), prices.GetValueOrDefault(InstrumentKey(position)))).ToArray());
@@ -132,19 +171,77 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
 
     public async Task<UsdRate?> GetIndicativeUsdRateAsync(CancellationToken cancellation)
     {
-        var request = new GetLastPricesRequest { InstrumentStatus = InstrumentStatus.All };
-        request.InstrumentId.Add("USDRUBF_SPBFUT");
+        await _usdQuoteGate.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
-            var response = await _client.MarketData.GetLastPricesAsync(request, deadline: Deadline(),
-                cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
-            return ReadUsdFutureQuote(response.LastPrices, DateTimeOffset.UtcNow);
+            if (_clock.GetUtcNow() < _nextUsdQuote) return _cachedUsdQuote;
+
+            var request = new GetLastPricesRequest { InstrumentStatus = InstrumentStatus.All };
+            request.InstrumentId.Add(UsdFutureId);
+            _cachedUsdQuote = null;
+            try
+            {
+                var response = await _client.MarketData.GetLastPricesAsync(request, deadline: Deadline(),
+                    cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
+                return _cachedUsdQuote = ReadUsdFutureQuote(response.LastPrices, _clock.GetUtcNow());
+            }
+            finally
+            {
+                if (!cancellation.IsCancellationRequested) _nextUsdQuote = _clock.GetUtcNow().AddSeconds(15);
+            }
         }
         catch (RpcException error)
         {
             cancellation.ThrowIfCancellationRequested();
             throw BrokerError(error);
         }
+        finally
+        {
+            _usdQuoteGate.Release();
+        }
+    }
+
+    public async Task<UsdRate?> GetUsdRateForDayAsync(DateOnly day, CancellationToken cancellation)
+    {
+        var today = TradeCalendar.MoscowDate(_clock.GetUtcNow());
+        if (day > today) return null;
+        if (day == today) return await GetIndicativeUsdRateAsync(cancellation).ConfigureAwait(false);
+        if (_historicalUsdRates.TryGetValue(day, out var cached)) return cached;
+
+        var request = new GetCandlesRequest
+        {
+            InstrumentId = UsdFutureId,
+            Interval = CandleInterval.Day,
+            From = Timestamp.FromDateTimeOffset(TradeCalendar.Midnight(day.AddDays(-7))),
+            To = Timestamp.FromDateTimeOffset(TradeCalendar.Midnight(day.AddDays(1)))
+        };
+        try
+        {
+            var response = await _client.MarketData.GetCandlesAsync(request, deadline: Deadline(),
+                cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
+            var rate = ReadHistoricalUsdRate(response.Candles, day);
+            if (rate is not null) _historicalUsdRates.TryAdd(day, rate);
+            return rate;
+        }
+        catch (RpcException error)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            throw BrokerError(error);
+        }
+    }
+
+    internal static UsdRate? ReadHistoricalUsdRate(IEnumerable<HistoricCandle> candles, DateOnly day)
+    {
+        var firstDay = day.AddDays(-7);
+        foreach (var candle in candles.OrderByDescending(row => row.Time?.ToDateTimeOffset()))
+        {
+            if (!candle.IsComplete || candle.Time is not { Seconds: > 0 } time ||
+                Number(candle.Close) is not (> 0m and var rubles)) continue;
+            var at = time.ToDateTimeOffset();
+            var quoteDay = TradeCalendar.MoscowDate(at);
+            if (quoteDay >= firstDay && quoteDay <= day) return new UsdRate(rubles, quoteDay, at);
+        }
+        return null;
     }
 
     internal static UsdRate? ReadUsdFutureQuote(IEnumerable<LastPrice> quotes, DateTimeOffset now)
@@ -214,24 +311,33 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
             .OrderByDescending(quote => quote.Time)
             .FirstOrDefault();
 
-    private async Task CacheInstrumentAsync(SdkPosition position, CancellationToken cancellation)
+    private Task LoadInstrumentMetadataAsync(IEnumerable<SdkPosition> positions, CancellationToken cancellation) =>
+        Parallel.ForEachAsync(positions.DistinctBy(InstrumentKey),
+            new ParallelOptions { CancellationToken = cancellation, MaxDegreeOfParallelism = 4 }, CacheInstrumentAsync);
+
+    private async ValueTask CacheInstrumentAsync(SdkPosition position, CancellationToken cancellation)
     {
         var id = InstrumentKey(position);
-        if (id.Length == 0 || position.Figi == "RUB000UTSTOM" || _instruments.ContainsKey(id))
+        if (id.Length == 0 || position.Figi == "RUB000UTSTOM" ||
+            (GetCachedInstrument(position) is { } cached && CurrencyUnit(cached.Currency) is not null))
         {
             return;
         }
 
+        var now = _clock.GetUtcNow();
+        var retryAfter = _instrumentRetryAfter.GetOrAdd(id, DateTimeOffset.MinValue);
+        if (now < retryAfter || !_instrumentRetryAfter.TryUpdate(id, now.AddSeconds(15), retryAfter)) return;
+
         try
         {
-            var response = await _client.Instruments.GetInstrumentByAsync(new InstrumentRequest
+            var response = await _instrumentService.GetInstrumentByAsync(new InstrumentRequest
             {
                 Id = id,
                 IdType = position.InstrumentUid.Length > 0 ? InstrumentIdType.Uid : InstrumentIdType.Figi
             }, deadline: Deadline(), cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
             if (response.Instrument is { } instrument)
             {
-                _instruments.TryAdd(id, instrument);
+                _instruments[id] = instrument;
             }
         }
         catch (RpcException) when (!cancellation.IsCancellationRequested)
@@ -248,7 +354,7 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
             .Select(InstrumentKey).Where(id => id.Length > 0).Distinct().ToArray();
         foreach (var batch in ids.Chunk(100))
         {
-            var request = new GetLastPricesRequest();
+            var request = new GetLastPricesRequest { InstrumentStatus = InstrumentStatus.All };
             request.InstrumentId.AddRange(batch);
             try
             {
@@ -296,7 +402,7 @@ internal sealed partial class TBankPortfolio : IPortfolioBroker
         {
             var quoteUnit = isNeo ? "USD" : "п.";
 #pragma warning disable CS0612, CS0618 // The portfolio contract still exposes the average entry quote in points here.
-            if ((!isNeo || average?.Unit != "USD") && Number(position.AveragePositionPricePt) is { } averageQuote)
+            if ((!isNeo || average?.Unit != "USD") && Number(position.AveragePositionPricePt) is > 0m and var averageQuote)
             {
                 average = new PortfolioAmount(averageQuote, quoteUnit);
             }

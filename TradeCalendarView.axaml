@@ -90,7 +90,7 @@
                     </StackPanel>
                     <CheckBox x:Name="Usd" Grid.Column="1" Classes="portfolioCheckBox" Content="Пересчитать в USD"
                               VerticalAlignment="Center"
-                              ToolTip.Tip="Пересчёт по последней котировке фьючерса USDRUBF. Если котировка недоступна, используется курс Банка России." />
+                              ToolTip.Tip="Пересчёт по последней доступной котировке фьючерса USDRUBF из Т‑API." />
                 </Grid>
             </Border>
             <Grid x:Name="CalendarBody" Grid.Row="1" Margin="24,12" RowDefinitions="Auto,Auto,*" RowSpacing="8">

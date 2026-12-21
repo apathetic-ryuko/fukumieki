@@ -27,6 +27,20 @@ internal sealed class TradeMonth
             .ToDictionary(day => day.Key, day => day.Sum(entry => entry.Net));
     }
 
+    internal IReadOnlyList<(TradeExecution Fill, decimal Net)> ClosedFills { get; init; } = [];
+
+    internal decimal? CloseProfit(PendingMarketClose request, IReadOnlyCollection<string> tradeIds)
+    {
+        var ids = tradeIds.ToHashSet(StringComparer.Ordinal);
+        if (ids.Count == 0 || ids.Count != tradeIds.Count || ids.Any(string.IsNullOrWhiteSpace)) return null;
+        var matched = ClosedFills.Where(row => row.Fill.Instrument == request.InstrumentId &&
+            ids.Contains(row.Fill.TradeId)).ToArray();
+        if (matched.Length != ids.Count || !ids.SetEquals(matched.Select(row => row.Fill.TradeId)) ||
+            matched.Any(row => row.Fill.Side != -Math.Sign(request.StartingUnits)) ||
+            matched.Sum(row => row.Fill.Quantity) != Math.Abs(request.StartingUnits)) return null;
+        return matched.Sum(row => row.Net);
+    }
+
     public ILookup<DateOnly, ClosedTrade> Days { get; }
     public ILookup<DateOnly, CalendarCashOperation> CashOperations { get; }
     public IReadOnlyDictionary<DateOnly, decimal> Totals { get; }

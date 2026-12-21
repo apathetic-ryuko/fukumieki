@@ -10,7 +10,7 @@
             Background="{DynamicResource SurfaceBrush}">
         <StackPanel Spacing="16">
             <TextBlock Classes="portfolioSection" Text="Вы действительно хотите удалить токен?" TextWrapping="Wrap" />
-            <TextBlock Classes="portfolioCaption" Text="Сохранённая история сделок тоже будет удалена."
+            <TextBlock Classes="portfolioCaption" Text="Сохранённая история сделок и свечей тоже будет удалена."
                        TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                 <Button x:Name="CancelButton" Classes="portfolioButton" Content="Отмена"

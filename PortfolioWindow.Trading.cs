@@ -15,15 +15,15 @@ public sealed partial class PortfolioWindow
 
     private void ClosePositionFromBoard(IntradayPosition position) => _ = ClosePositionsAsync(position);
 
-    private async Task ClosePositionsAsync(IntradayPosition? position = null, RiskCloseAction? riskAction = null)
+    private async Task<bool> ClosePositionsAsync(IntradayPosition? position = null, RiskCloseAction? riskAction = null)
     {
-        if (_closingPosition || _closed || _intraday is not { } panel) return;
-        if (position is not null && position.InstrumentId is not { Length: > 0 }) return;
+        if (_closingPosition || _closed || _intraday is not { } panel) return false;
+        if (position is not null && position.InstrumentId is not { Length: > 0 }) return false;
         if (_broker is not { } broker || broker is not ITradingBroker trading ||
             AccountPicker.SelectedItem is not PortfolioAccount account)
         {
             QueuePositionCloseResult(position, "Торговый API недоступен.");
-            return;
+            return false;
         }
 
         var accountKey = _provider.AccountKey(account.Id);
@@ -42,14 +42,18 @@ public sealed partial class PortfolioWindow
             {
                 var question = MascotPhrases.Pick(MascotScenario.ClosePositionConfirmation);
                 if (await ConfirmWithMascotAsync(question, "Да", "Нет", request.Token) != MascotConfirmationResult.Confirmed)
-                    return;
+                    return false;
                 var result = await _marketClose.CloseAsync(trading, accountKey, account.Id,
                     instrumentId, position.Quantity, request.Token);
-                QueuePositionCloseResult(position, DescribeClose(result));
+                var message = DescribeClose(result);
+                if (result.IsPreviousOrder)
+                    QueuePositionCloseResult(null, $"{position.Ticker}. {message}");
+                else
+                    QueuePositionCloseResult(position, message);
             }
             else if (riskAction is { } action)
             {
-                await CloseAccountPositionsAsync(broker, trading, account, accountKey, action, request.Token);
+                return await CloseAccountPositionsAsync(broker, trading, account, accountKey, action, request.Token);
             }
         }
         catch (Exception error) when (MarketCloseService.IsTradeError(error, request.Token))
@@ -62,9 +66,10 @@ public sealed partial class PortfolioWindow
             _closingPosition = false;
             panel.SetClosePositionBusy(false);
         }
+        return false;
     }
 
-    private async Task CloseAccountPositionsAsync(IPortfolioBroker broker, ITradingBroker trading, PortfolioAccount account,
+    private async Task<bool> CloseAccountPositionsAsync(IPortfolioBroker broker, ITradingBroker trading, PortfolioAccount account,
         string accountKey, RiskCloseAction action, CancellationToken cancellation)
     {
         TryShowMascotMessage("Проверяю открытые позиции выбранного счёта…");
@@ -74,14 +79,14 @@ public sealed partial class PortfolioWindow
         if (positions.Length == 0)
         {
             QueuePositionCloseResult(null, $"На счёте «{account.Name}» нет открытых позиций.");
-            return;
+            return false;
         }
 
         if (action.IsSingle != (positions.Length == 1) ||
             (action.IsSingle && action.InstrumentId is { } id && positions[0].ChartInstrument?.Id != id))
         {
             QueuePositionCloseResult(null, "Состав открытых позиций изменился. Проверьте его перед повторной попыткой.");
-            return;
+            return false;
         }
 
         var question = MascotPhrases.Pick(action.IsSingle
@@ -90,14 +95,17 @@ public sealed partial class PortfolioWindow
                 StringComparison.Ordinal)
             .Replace("{account}", account.Name, StringComparison.Ordinal);
         if (await ConfirmWithMascotAsync(question, "Да", "Нет", cancellation, wide: true) != MascotConfirmationResult.Confirmed)
-            return;
+            return false;
 
         TryShowMascotMessage("Отправляю заявки на закрытие…");
         var report = await _marketClose.CloseAllAsync(trading, accountKey, account.Id, positions, cancellation);
-        if (_closed) return;
+        if (_closed) return false;
         var rows = report.Select(entry => new MascotReportRow(entry.Ticker, DescribeBatchEntry(entry))).ToArray();
         _positionCloseReport = new("Рыночное закрытие", $"Счёт «{account.Name}»", rows);
         TryShowPositionCloseResult();
+        return report.Count == positions.Length && report.All(entry =>
+            entry.Result is { IsPreviousOrder: false, Execution: { Status: OrderExecutionStatus.Filled, RequestedLots: > 0 } execution } &&
+            execution.ExecutedLots == execution.RequestedLots);
     }
 
     private void QueuePositionCloseResult(IntradayPosition? position, string message)
@@ -129,7 +137,7 @@ public sealed partial class PortfolioWindow
             (result == MascotConfirmationResult.Cancelled && MascotToggle.IsChecked != true))
             _positionCloseReport ??= report;
         else
-            TryShowDailyLossAlert();
+            TryShowDailyRiskAlert();
     }
 
     private static string DescribeBatchEntry(MarketCloseEntry entry)
@@ -164,7 +172,7 @@ public sealed partial class PortfolioWindow
     };
 
     private static string DescribeClose(MarketCloseResult result) =>
-        (result.IsPreviousOrder ? "Предыдущая заявка. " : "") + DescribeOrder(result.Execution);
+        (result.IsPreviousOrder ? "Проверила ранее отправленную заявку. " : "") + DescribeOrder(result.Execution);
 
     private static string DescribeOrder(OrderExecution order)
     {

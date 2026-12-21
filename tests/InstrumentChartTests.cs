@@ -8,6 +8,43 @@ namespace Fukumieki.Tests;
 public sealed class InstrumentChartTests
 {
     [TestMethod]
+    public void TrendStartsWithBitcoinAndRestoresTheExplicitChoice()
+    {
+        using var profile = new TemporaryProfile();
+        var settings = new LocalSettingsStore(profile.SettingsPath);
+        Assert.IsNull(settings.ReadTrendInstrument());
+        var btc = new ChartInstrument("btc", "BTC", "Bitcoin", "");
+        var future = new ChartInstrument("future", "BTC", "Bitcoin", "SPBFUT");
+        var other = new ChartInstrument("other", "BTC", "Other", "TEST");
+        Assert.AreEqual("BTC — Bitcoin", btc.ToString());
+        Assert.IsNull(ChartInstrument.Bitcoin([future, other with { ClassCode = "" }, btc with { Ticker = "BTCF" }]));
+        Assert.AreEqual(btc, ChartInstrument.Bitcoin([future, other, btc]));
+        settings.SaveTrendInstrument(btc);
+        settings.SaveTrendInstrument(other);
+        settings.SaveTrend(new());
+        Assert.AreEqual(other, new LocalSettingsStore(profile.SettingsPath).ReadTrendInstrument());
+    }
+
+    [TestMethod]
+    public void SearchPinsOnlyOneOpenPositionAfterCurrentWithoutDuplicates()
+    {
+        var current = new ChartInstrument("one", "AAA", "First", "");
+        var open = new ChartInstrument("two", "BBB", "Second", "");
+        var favorite = new ChartInstrument("three", "CCC", "Third", "");
+        var position = new PortfolioPosition("BBB", "Second", PortfolioAssetKind.Share, -2, null, null, null)
+            { ChartInstrument = open };
+        var single = ChartInstrument.SinglePosition([position, position with { Amount = 0 },
+            position with { Kind = PortfolioAssetKind.Currency }]);
+        Assert.AreEqual(open, single);
+        Assert.IsNull(ChartInstrument.SinglePosition([]));
+        Assert.IsNull(ChartInstrument.SinglePosition([position, position with { ChartInstrument = null }]));
+        CollectionAssert.AreEqual(new[] { current, open, favorite },
+            ChartInstrument.SearchRows(current, single, [favorite, open, current]));
+        CollectionAssert.AreEqual(new[] { current, favorite },
+            ChartInstrument.SearchRows(current, current, [favorite]));
+    }
+
+    [TestMethod]
     public void PositionMarkerMatchesTheInstrumentAndUsesSignedVolume()
     {
         var first = new PortfolioPosition("TEST", "Test", PortfolioAssetKind.Share, 120, new(271.8m, "₽"), null, null)
@@ -27,7 +64,8 @@ public sealed class InstrumentChartTests
     {
         var frames = new[]
         {
-            SubscriptionInterval.OneMinute, SubscriptionInterval.FiveMinutes, SubscriptionInterval.OneHour,
+            SubscriptionInterval.OneMinute, SubscriptionInterval.FiveMinutes, SubscriptionInterval.FifteenMinutes,
+            SubscriptionInterval.OneHour,
             SubscriptionInterval._4Hour, SubscriptionInterval.OneDay, SubscriptionInterval.Week
         };
         foreach (var timeframe in System.Enum.GetValues<ChartTimeframe>())
@@ -64,6 +102,7 @@ public sealed class InstrumentChartTests
         var cases = new (ChartTimeframe Frame, CandleInterval Interval)[]
         {
             (ChartTimeframe.Minute, CandleInterval._1Min), (ChartTimeframe.FiveMinutes, CandleInterval._5Min),
+            (ChartTimeframe.FifteenMinutes, CandleInterval._15Min),
             (ChartTimeframe.Hour, CandleInterval.Hour), (ChartTimeframe.FourHours, CandleInterval._4Hour),
             (ChartTimeframe.Day, CandleInterval.Day), (ChartTimeframe.Week, CandleInterval.Week)
         };
@@ -72,6 +111,12 @@ public sealed class InstrumentChartTests
             var requests = TBankPortfolio.ChartCandleRequests("uid", frame, now).ToArray();
             Assert.IsTrue(requests.All(request => request.InstrumentId == "uid" && request.Interval == interval));
             Assert.AreEqual(now, requests[^1].To.ToDateTimeOffset());
+            if (frame == ChartTimeframe.FifteenMinutes)
+            {
+                Assert.AreEqual(now.AddDays(-21), requests.Single().From.ToDateTimeOffset());
+                Assert.AreEqual(900L, TrendHistory.Interval(frame));
+                Assert.AreEqual(now.ToUnixTimeSeconds(), TrendHistory.Align(now.AddMinutes(14).ToUnixTimeSeconds(), frame));
+            }
             if (frame == ChartTimeframe.Minute)
             {
                 Assert.HasCount(4, requests);
@@ -89,6 +134,7 @@ public sealed class InstrumentChartTests
         static HistoricCandle Candle(long seconds, int close) => new()
         {
             Time = new Timestamp { Seconds = seconds },
+            IsComplete = true,
             Open = new Quotation { Units = 10 },
             High = new Quotation { Units = 13 },
             Low = new Quotation { Units = 9 },

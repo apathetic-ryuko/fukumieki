@@ -4,27 +4,40 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Fukumieki;
 
+internal enum WindowsPowerRequestType
+{
+    DisplayRequired = 0,
+    SystemRequired = 1
+}
+
 internal sealed class WindowsSleepRequest : IDisposable
 {
     private const uint PowerRequestContextVersion = 0;
     private const uint PowerRequestContextSimpleString = 1;
-    private const int PowerRequestSystemRequired = 1;
     private readonly SafeFileHandle _handle;
 
-    private WindowsSleepRequest(SafeFileHandle handle) => _handle = handle;
+    private readonly WindowsPowerRequestType _type;
 
-    internal static WindowsSleepRequest? TryCreate()
+    private WindowsSleepRequest(SafeFileHandle handle, WindowsPowerRequestType type)
+    {
+        _handle = handle;
+        _type = type;
+    }
+
+    internal static WindowsSleepRequest? TryCreate(WindowsPowerRequestType type)
     {
         var context = new ReasonContext
         {
             Version = PowerRequestContextVersion,
             Flags = PowerRequestContextSimpleString,
-            SimpleReasonString = "Fukumieki предотвращает сон, пока приложение открыто."
+            SimpleReasonString = type == WindowsPowerRequestType.DisplayRequired
+                ? "Fukumieki удерживает экран включённым."
+                : "Fukumieki предотвращает сон, пока приложение открыто."
         };
         var handle = PowerCreateRequest(ref context);
-        if (!handle.IsInvalid && PowerSetRequest(handle, PowerRequestSystemRequired))
+        if (!handle.IsInvalid && PowerSetRequest(handle, type))
         {
-            return new WindowsSleepRequest(handle);
+            return new WindowsSleepRequest(handle, type);
         }
 
         handle.Dispose();
@@ -34,7 +47,7 @@ internal sealed class WindowsSleepRequest : IDisposable
     public void Dispose()
     {
         if (_handle.IsClosed) return;
-        PowerClearRequest(_handle, PowerRequestSystemRequired);
+        PowerClearRequest(_handle, _type);
         _handle.Dispose();
     }
 
@@ -56,9 +69,9 @@ internal sealed class WindowsSleepRequest : IDisposable
 
     [DllImport("kernel32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool PowerSetRequest(SafeFileHandle request, int requestType);
+    private static extern bool PowerSetRequest(SafeFileHandle request, WindowsPowerRequestType requestType);
 
     [DllImport("kernel32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool PowerClearRequest(SafeFileHandle request, int requestType);
+    private static extern bool PowerClearRequest(SafeFileHandle request, WindowsPowerRequestType requestType);
 }

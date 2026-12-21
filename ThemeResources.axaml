@@ -19,6 +19,9 @@
     <SolidColorBrush x:Key="MascotAlertOutlineBrush" Color="#A82D4B" />
     <SolidColorBrush x:Key="MascotAlertSurfaceBrush" Color="#FFF0F2" />
     <SolidColorBrush x:Key="MascotAlertGlowBrush" Color="#A3D13C60" />
+    <SolidColorBrush x:Key="MascotSuccessOutlineBrush" Color="#28684F" />
+    <SolidColorBrush x:Key="MascotSuccessSurfaceBrush" Color="#D8F3E9" />
+    <SolidColorBrush x:Key="MascotSuccessGlowBrush" Color="#A34BAD86" />
     <SolidColorBrush x:Key="MascotWarningOutlineBrush" Color="#A16B00" />
     <SolidColorBrush x:Key="MascotWarningSurfaceBrush" Color="#FFF6CF" />
     <SolidColorBrush x:Key="MascotWarningGlowBrush" Color="#A3EDB52B" />

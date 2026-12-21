@@ -59,9 +59,12 @@ internal sealed partial class TBankPortfolio
         PortfolioAccount account, DateOnly month, bool refresh, CancellationToken cancellation) =>
         LoadTradesAsync(account, month, refresh, intraday: false, cancellation);
 
+    internal Task<TradeMonth> ReadIntradayTradesAsync(PortfolioAccount account, DateOnly day, CancellationToken cancellation) =>
+        LoadTradesAsync(account, day, refresh: true, intraday: true, cancellation);
+
     public async Task<decimal> GetDailyProfitAsync(PortfolioAccount account, DateOnly day, CancellationToken cancellation)
     {
-        var report = await LoadTradesAsync(account, day, refresh: true, intraday: true, cancellation).ConfigureAwait(false);
+        var report = await ReadIntradayTradesAsync(account, day, cancellation).ConfigureAwait(false);
         return report.Days[day].Sum(trade => trade.NetRubles);
     }
 
@@ -212,6 +215,7 @@ internal sealed partial class TBankPortfolio
         var executions = orders.SelectMany(row => Executions(row, fees[row.Id]))
             .Where(execution => TradeCalendar.MoscowDate(execution.Time) < end);
         var realized = new List<(int CycleId, ClosedTrade Result)>();
+        var fills = new List<(TradeExecution Fill, decimal Net)>();
         foreach (var part in TradeCalendar.Realizations(executions))
         {
             cancellation.ThrowIfCancellationRequested();
@@ -243,7 +247,7 @@ internal sealed partial class TBankPortfolio
             }
             else
             {
-                gross *= await CalendarExchangeRates.RublesPerUnitAsync(currency, day, cancellation).ConfigureAwait(false);
+                gross *= await CalendarExchangeRates.RublesPerUnitAsync(this, currency, day, cancellation).ConfigureAwait(false);
             }
 
             var costs = 0m;
@@ -251,9 +255,11 @@ internal sealed partial class TBankPortfolio
             {
                 var rate = fee.Key.Equals("usd", StringComparison.OrdinalIgnoreCase) && neoRate.HasValue
                     ? neoRate.Value
-                    : await CalendarExchangeRates.RublesPerUnitAsync(fee.Key, day, cancellation).ConfigureAwait(false);
+                    : await CalendarExchangeRates.RublesPerUnitAsync(this, fee.Key, day, cancellation).ConfigureAwait(false);
                 costs += fee.Sum(value => value.Value) * rate;
             }
+            if (tradesOnly && operation.TradesInfo?.Trades.Any(t => t.Num == closing.TradeId) == true)
+                fills.Add((closing, gross - costs));
             realized.Add((part.CycleId, new ClosedTrade(day, ticker, gross - costs, costs)));
         }
 
@@ -263,7 +269,7 @@ internal sealed partial class TBankPortfolio
                 NetRubles = group.Sum(row => row.Result.NetRubles),
                 CommissionRubles = group.Sum(row => row.Result.CommissionRubles)
             });
-        if (tradesOnly) return new TradeMonth(deals, []);
+        if (tradesOnly) return new TradeMonth(deals, []) { ClosedFills = fills };
         var cashOperations = new List<CalendarCashOperation>();
         var cashRows = ledgerRows.Where(item => item.CashLabel is not null)
             .Select(item => (item.Row, CashLabel: item.CashLabel!, Day: OperationDay(item.Row)))
@@ -282,7 +288,7 @@ internal sealed partial class TBankPortfolio
 
             cancellation.ThrowIfCancellationRequested();
             var currency = First(payment?.Currency, "rub")!;
-            var rubles = amount * await CalendarExchangeRates.RublesPerUnitAsync(currency, day, cancellation).ConfigureAwait(false);
+            var rubles = amount * await CalendarExchangeRates.RublesPerUnitAsync(this, currency, day, cancellation).ConfigureAwait(false);
             var instrument = First(operation.Ticker, operation.Figi);
             cashOperations.Add(new CalendarCashOperation(day, instrument is null ? label : $"{label} · {instrument}", rubles));
         }
@@ -316,7 +322,7 @@ internal sealed partial class TBankPortfolio
 
         try
         {
-            var response = await _client.Instruments.GetInstrumentByAsync(new InstrumentRequest
+            var response = await _instrumentService.GetInstrumentByAsync(new InstrumentRequest
             {
                 Id = key, IdType = operation.InstrumentUid.Length > 0 ? InstrumentIdType.Uid : InstrumentIdType.Figi
             }, deadline: Deadline(), cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
@@ -341,7 +347,7 @@ internal sealed partial class TBankPortfolio
         {
             try
             {
-                var margin = await _client.Instruments.GetFuturesMarginAsync(new GetFuturesMarginRequest { InstrumentId = id },
+                var margin = await _instrumentService.GetFuturesMarginAsync(new GetFuturesMarginRequest { InstrumentId = id },
                     deadline: Deadline(), cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
                 if (Number(margin.MinPriceIncrement) is > 0m and var increment &&
                     Number(margin.MinPriceIncrementAmount) is > 0m and var amount)
@@ -350,7 +356,7 @@ internal sealed partial class TBankPortfolio
                     decimal? neoRate = null;
                     if (isNeo)
                     {
-                        var future = await _client.Instruments.FutureByAsync(new InstrumentRequest
+                        var future = await _instrumentService.FutureByAsync(new InstrumentRequest
                         {
                             Id = id,
                             IdType = operation.InstrumentUid.Length > 0 ? InstrumentIdType.Uid : InstrumentIdType.Figi

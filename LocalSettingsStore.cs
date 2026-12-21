@@ -8,6 +8,9 @@ using System.Threading;
 
 namespace Fukumieki;
 
+internal sealed record RiskParameters(int DailyProfitTarget = 10_000, int DailyProfitProtectionLevel = 50,
+    int TradeLossLimit = 5_000, int ProfitProtectionLevel = 50, int TrailingStopTriggerLevel = 1);
+
 internal sealed class LocalSettingsStore(string path)
 {
     internal const bool DefaultUseDarkTheme = true;
@@ -33,13 +36,13 @@ internal sealed class LocalSettingsStore(string path)
     }
 
     public (string? ActiveAccountId, bool HasApiToken, bool UseDarkTheme, bool ShowMascot, bool PreventSleep,
-        int IntradayScale, bool MascotTopmost, int DailyLossLimit, int FatalLossLimit) ReadPreferences()
+        int IntradayScale, bool MascotTopmost, int DailyLossLimit, int FatalLossLimit, bool KeepDisplayOn) ReadPreferences()
     {
         var settings = Read();
         return (settings.ActiveAccountId, settings.EncryptedApiToken is not null, settings.UseDarkTheme,
             settings.ShowMascot, settings.PreventSleep, Math.Clamp(settings.IntradayScale, 75, 200), settings.MascotTopmost,
             Math.Clamp(settings.DailyLossLimit, 0, MaxDailyLossLimit),
-            Math.Clamp(settings.FatalLossLimit, 0, MaxFatalLossLimit));
+            Math.Clamp(settings.FatalLossLimit, 0, MaxFatalLossLimit), settings.KeepDisplayOn);
     }
 
     public BrokerCredentials ReadBrokerCredentials(string pin)
@@ -77,8 +80,40 @@ internal sealed class LocalSettingsStore(string path)
     public void SaveFatalLossLimit(int percent) =>
         Update(settings => settings with { FatalLossLimit = Math.Clamp(percent, 0, MaxFatalLossLimit) });
 
+    internal RiskParameters ReadRiskParameters()
+    {
+        var settings = Read().Risk ?? new RiskParameters();
+        return new RiskParameters(
+            Math.Clamp(settings.DailyProfitTarget, 0, MaxDailyLossLimit),
+            Math.Clamp(settings.DailyProfitProtectionLevel, 0, 100),
+            Math.Clamp(settings.TradeLossLimit, 0, MaxDailyLossLimit),
+            Math.Clamp(settings.ProfitProtectionLevel, 0, 100),
+            Math.Clamp(settings.TrailingStopTriggerLevel, 0, 100));
+    }
+
+    private void UpdateRisk(Func<RiskParameters, RiskParameters> update) =>
+        Update(settings => settings with { Risk = update(settings.Risk ?? new RiskParameters()) });
+
+    internal void SaveDailyProfitTarget(int target) =>
+        UpdateRisk(settings => settings with { DailyProfitTarget = Math.Clamp(target, 0, MaxDailyLossLimit) });
+
+    internal void SaveDailyProfitProtectionLevel(int percent) =>
+        UpdateRisk(settings => settings with { DailyProfitProtectionLevel = Math.Clamp(percent, 0, 100) });
+
+    internal void SaveTradeLossLimit(int limit) =>
+        UpdateRisk(settings => settings with { TradeLossLimit = Math.Clamp(limit, 0, MaxDailyLossLimit) });
+
+    internal void SaveTrailingStopTriggerLevel(int percent) =>
+        UpdateRisk(settings => settings with { TrailingStopTriggerLevel = Math.Clamp(percent, 0, 100) });
+
+    internal void SaveProfitProtectionLevel(int percent) =>
+        UpdateRisk(settings => settings with { ProfitProtectionLevel = Math.Clamp(percent, 0, 100) });
+
     public void SavePreventSleep(bool preventSleep) =>
         Update(settings => settings with { PreventSleep = preventSleep });
+
+    internal void SaveKeepDisplayOn(bool keepDisplayOn) =>
+        Update(settings => settings with { KeepDisplayOn = keepDisplayOn });
 
     public void SaveActiveAccount(string accountId) =>
         Update(settings => settings with { ActiveAccountId = accountId });
@@ -87,6 +122,18 @@ internal sealed class LocalSettingsStore(string path)
 
     internal void SaveChartFavoriteGroup(string groupId) =>
         Update(settings => settings with { ChartFavoriteGroupId = groupId });
+
+    internal TrendOptions ReadTrend() => Read().Trend is { Valid: true } options ? options : new();
+    internal void SaveTrend(TrendOptions options) => Update(settings => settings with { Trend = options });
+    internal ChartInstrument? ReadTrendInstrument() =>
+        Read().TrendInstrument is { Id.Length: > 0, Ticker.Length: > 0, Name: not null, ClassCode: not null } instrument
+            ? instrument : null;
+    internal void SaveTrendInstrument(ChartInstrument instrument) =>
+        Update(settings => settings with { TrendInstrument = instrument });
+    internal bool ReadKeepCandles() => Read().KeepCandles;
+    internal void SaveKeepCandles(bool keep) => Update(settings => settings with { KeepCandles = keep });
+    internal CandleCache CreateCandleCache() =>
+        new(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, "cache", "tbank-candles"));
 
     internal PendingMarketClose? ReadPendingMarketClose(string accountKey, string instrumentId) =>
         Read().PendingMarketCloses?.SingleOrDefault(order => order.AccountKey == accountKey && order.InstrumentId == instrumentId);
@@ -132,6 +179,7 @@ internal sealed class LocalSettingsStore(string path)
         Update(settings =>
         {
             TBankPortfolio.ClearTradeHistory(CreateTradeHistoryCache());
+            CreateCandleCache().Clear();
             return settings with { EncryptedApiToken = null, ApiTokenBrokerId = null };
         });
 
@@ -292,5 +340,6 @@ internal sealed class LocalSettingsStore(string path)
         bool UseDarkTheme = false, bool ShowMascot = true, bool PreventSleep = DefaultPreventSleep,
         int IntradayScale = DefaultIntradayScale, bool MascotTopmost = true, int DailyLossLimit = DefaultDailyLossLimit,
         int FatalLossLimit = DefaultFatalLossLimit, PendingMarketClose[]? PendingMarketCloses = null,
-        string? ChartFavoriteGroupId = null);
+        string? ChartFavoriteGroupId = null, TrendOptions? Trend = null, bool KeepCandles = false,
+        ChartInstrument? TrendInstrument = null, RiskParameters? Risk = null, bool KeepDisplayOn = false);
 }

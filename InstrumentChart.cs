@@ -6,11 +6,24 @@ using System.Threading.Tasks;
 
 namespace Fukumieki;
 
-internal enum ChartTimeframe { Minute, FiveMinutes, Hour, FourHours, Day, Week }
+internal enum ChartTimeframe { Minute, FiveMinutes, FifteenMinutes, Hour, FourHours, Day, Week }
 
 internal sealed record ChartInstrument(string Id, string Ticker, string Name, string ClassCode)
 {
     public string DisplayName => string.IsNullOrWhiteSpace(Name) || Name == Ticker ? Ticker : $"{Ticker} - {Name}";
+
+    internal static ChartInstrument? Bitcoin(IEnumerable<ChartInstrument> matches) =>
+        matches.FirstOrDefault(row => row.ClassCode.Length == 0 &&
+            row.Ticker.Equals("BTC", StringComparison.OrdinalIgnoreCase) &&
+            row.Name.Trim().Equals("Bitcoin", StringComparison.OrdinalIgnoreCase));
+
+    internal static ChartInstrument? SinglePosition(IEnumerable<PortfolioPosition> positions) =>
+        positions.Where(IntradayEstimate.IsOpenInstrument).Take(2).ToArray() is [var position]
+            ? position.ChartInstrument : null;
+
+    internal static ChartInstrument[] SearchRows(ChartInstrument? current, ChartInstrument? position,
+        ChartInstrument[] matches) => new[] { current, position }.OfType<ChartInstrument>()
+            .Concat(matches).DistinctBy(row => row.Id).ToArray();
 
     public override string ToString()
     {
@@ -19,7 +32,13 @@ internal sealed record ChartInstrument(string Id, string Ticker, string Name, st
     }
 }
 
-internal sealed record ChartCandle(long Time, decimal Open, decimal High, decimal Low, decimal Close);
+internal sealed record ChartCandle(long Time, decimal Open, decimal High, decimal Low, decimal Close,
+    bool Complete = true, long Volume = 0);
+
+internal interface ITrendCandleSource
+{
+    Task<ChartCandle[]> GetRangeAsync(string id, ChartTimeframe frame, long from, long to, CancellationToken token);
+}
 
 internal sealed record ChartPositionMarker(decimal Price, bool IsShort, string Quantity)
 {

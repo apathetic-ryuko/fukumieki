@@ -24,8 +24,23 @@ internal sealed record IntradayEstimate(decimal? Unrealized, IntradayPosition? P
     internal static bool IsOpenInstrument(PortfolioPosition position) =>
         position.Kind != PortfolioAssetKind.Currency && position.Amount != 0m;
 
+    internal static async Task<decimal?> ResultInRublesAsync(PortfolioPosition position, DateOnly day,
+        CancellationToken cancellation, IPortfolioBroker? broker = null)
+    {
+        if (position.Result is not { } result || position.Amount is null) return null;
+        try
+        {
+            return result.Value * await CalendarExchangeRates.RublesPerUnitAsync(broker, result.Unit, day, cancellation)
+                .ConfigureAwait(false);
+        }
+        catch (TradeCalendarException)
+        {
+            return null;
+        }
+    }
+
     public static async Task<IntradayEstimate> FromPortfolioAsync(
-        BrokerPortfolio portfolio, DateOnly day, CancellationToken cancellation)
+        BrokerPortfolio portfolio, DateOnly day, CancellationToken cancellation, IPortfolioBroker? broker = null)
     {
         var positions = portfolio.Positions.Where(IsOpenInstrument).ToArray();
         IntradayPosition? single = null;
@@ -43,16 +58,9 @@ internal sealed record IntradayEstimate(decimal? Unrealized, IntradayPosition? P
         decimal total = 0;
         foreach (var item in positions)
         {
-            if (item.Result is not { } result || item.Amount is null) return estimate;
-            try
-            {
-                total += result.Value * await CalendarExchangeRates.RublesPerUnitAsync(result.Unit, day, cancellation)
-                    .ConfigureAwait(false);
-            }
-            catch (TradeCalendarException)
-            {
-                return estimate;
-            }
+            var result = await ResultInRublesAsync(item, day, cancellation, broker).ConfigureAwait(false);
+            if (result is null) return estimate;
+            total += result.Value;
         }
         return estimate with { Unrealized = total };
     }
@@ -68,29 +76,68 @@ internal enum DailyLossLevel
 
 internal sealed class IntradayValuationPeaks
 {
-    private DateOnly _day;
-    private readonly Dictionary<string, decimal> _byAccount = new(StringComparer.Ordinal);
+    private readonly IntradayPeaks _peaks = new();
 
     internal void Observe(string accountKey, DateOnly day, PortfolioAmount? valuation)
     {
-        if (day < _day || valuation is not { Value: > 0m } amount ||
-            (amount.Unit != "₽" && !string.Equals(amount.Unit, "RUB", StringComparison.OrdinalIgnoreCase))) return;
+        if (valuation is { } amount &&
+            (amount.Unit == "₽" || string.Equals(amount.Unit, "RUB", StringComparison.OrdinalIgnoreCase)))
+            _peaks.Observe(accountKey, day, amount.Value);
+    }
+
+    internal decimal? Get(string accountKey, DateOnly day) => _peaks.Get(accountKey, day);
+}
+
+internal sealed class IntradayPeaks
+{
+    private DateOnly _day;
+    private readonly Dictionary<string, decimal> _byAccount = new(StringComparer.Ordinal);
+
+    internal void Observe(string accountKey, DateOnly day, decimal value)
+    {
+        if (day < _day || value <= 0m) return;
         if (day != _day)
         {
             _day = day;
             _byAccount.Clear();
         }
 
-        if (amount.Value > _byAccount.GetValueOrDefault(accountKey))
-            _byAccount[accountKey] = amount.Value;
+        if (value > _byAccount.GetValueOrDefault(accountKey))
+            _byAccount[accountKey] = value;
     }
 
     internal decimal? Get(string accountKey, DateOnly day) =>
         day == _day && _byAccount.TryGetValue(accountKey, out var peak) ? peak : null;
 }
 
+internal enum DailyProfitLevel
+{
+    None,
+    Target,
+    Protection
+}
+
+internal readonly record struct DailyProfitAlert(DailyProfitLevel Level, decimal Percent);
+
 internal static class IntradayRisk
 {
+    internal static DailyProfitAlert GetDailyProfitAlert(decimal? daily, decimal? unrealized, decimal? peak,
+        int target, int protectionPercent)
+    {
+        if (daily is not { } realized) return default;
+        if (peak is > 0m and var maximum && maximum >= target && unrealized is { } open)
+        {
+            var total = realized + open;
+            if (total < maximum && total <= maximum * (protectionPercent / 100m))
+            {
+                var lost = (maximum - total) / maximum * 100m;
+                return new(DailyProfitLevel.Protection, decimal.Round(lost, 2, MidpointRounding.AwayFromZero));
+            }
+        }
+
+        return realized >= target ? new(DailyProfitLevel.Target, protectionPercent) : default;
+    }
+
     internal static DailyLossLevel GetDailyLossLevel(decimal? daily, decimal? unrealized, int limit,
         decimal? peakValuation, int fatalLossPercent)
     {

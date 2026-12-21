@@ -22,13 +22,20 @@
         <Style Selector="Path#ContactShadow">
             <Setter Property="Fill" Value="{DynamicResource MascotSpeechContactShadowBrush}" />
         </Style>
-        <Style Selector="local|MascotSpeechBubble.alert Path.speechOutline">
+        <Style Selector="local|MascotSpeechBubble.alert Path.speechOutline, local|MascotSpeechBubble.lossReport Path.speechOutline">
             <Setter Property="Fill" Value="{DynamicResource MascotAlertSurfaceBrush}" />
             <Setter Property="Stroke" Value="{DynamicResource MascotAlertOutlineBrush}" />
             <Setter Property="StrokeThickness" Value="2" />
         </Style>
-        <Style Selector="local|MascotSpeechBubble.alert Path#ContactShadow">
+        <Style Selector="local|MascotSpeechBubble.alert Path#ContactShadow, local|MascotSpeechBubble.lossReport Path#ContactShadow">
             <Setter Property="Fill" Value="{DynamicResource MascotAlertGlowBrush}" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert.success Path.speechOutline, local|MascotSpeechBubble.profitable Path.speechOutline">
+            <Setter Property="Fill" Value="{DynamicResource MascotSuccessSurfaceBrush}" />
+            <Setter Property="Stroke" Value="{DynamicResource MascotSuccessOutlineBrush}" />
+        </Style>
+        <Style Selector="local|MascotSpeechBubble.alert.success Path#ContactShadow, local|MascotSpeechBubble.profitable Path#ContactShadow">
+            <Setter Property="Fill" Value="{DynamicResource MascotSuccessGlowBrush}" />
         </Style>
         <Style Selector="local|MascotSpeechBubble.alert.warning Path.speechOutline">
             <Setter Property="Fill" Value="{DynamicResource MascotWarningSurfaceBrush}" />

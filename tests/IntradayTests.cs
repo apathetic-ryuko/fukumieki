@@ -9,6 +9,57 @@ namespace Fukumieki.Tests;
 public sealed class IntradayTests
 {
     [TestMethod]
+    public void ProfitTargetUsesRealizedProfitAloneAndIncludesEquality()
+    {
+        Assert.AreEqual(DailyProfitLevel.None,
+            IntradayRisk.GetDailyProfitAlert(9_999.99m, 5_000m, 9_999.99m, 10_000, 60).Level);
+        Assert.AreEqual(new DailyProfitAlert(DailyProfitLevel.Target, 60m),
+            IntradayRisk.GetDailyProfitAlert(10_000m, null, 10_000m, 10_000, 60));
+        Assert.AreEqual(DailyProfitLevel.None,
+            IntradayRisk.GetDailyProfitAlert(null, -20_000m, 10_000m, 10_000, 60).Level);
+    }
+
+    [TestMethod]
+    public void ProfitProtectionIncludesBothThresholdsAndReportsActualLoss()
+    {
+        static DailyProfitAlert Alert(decimal? open, decimal peak = 10_000m, int protection = 50) =>
+            IntradayRisk.GetDailyProfitAlert(8_000m, open, peak, 10_000, protection);
+
+        Assert.AreEqual(DailyProfitLevel.None, Alert(null).Level);
+        Assert.AreEqual(DailyProfitLevel.None, Alert(-4_000m, 9_999.99m).Level);
+        Assert.AreEqual(DailyProfitLevel.None, Alert(-2_999.99m).Level);
+        Assert.AreEqual(new DailyProfitAlert(DailyProfitLevel.Protection, 50m), Alert(-3_000m));
+        Assert.AreEqual(new DailyProfitAlert(DailyProfitLevel.Protection, 40m), Alert(4_000m, 20_000m, 60));
+        Assert.AreEqual(new DailyProfitAlert(DailyProfitLevel.Protection, 63.25m), Alert(-650m, 20_000m, 60));
+        Assert.AreEqual(new DailyProfitAlert(DailyProfitLevel.Protection, 100m), Alert(-8_000m, protection: 0));
+        Assert.AreEqual(DailyProfitLevel.None, Alert(2_000m, protection: 100).Level);
+        Assert.AreEqual(DailyProfitLevel.Protection, Alert(1_999m, protection: 100).Level);
+        Assert.AreEqual(DailyProfitLevel.Protection,
+            IntradayRisk.GetDailyProfitAlert(10_000m, -5_000m, 10_000m, 10_000, 50).Level);
+    }
+
+    [TestMethod]
+    public void ProfitPeaksRetainOnlyPositiveRealizedHighsByAccountAndDay()
+    {
+        var peaks = new IntradayPeaks();
+        var day = new DateOnly(2026, 12, 21);
+        peaks.Observe("a", day, -100m);
+        Assert.IsNull(peaks.Get("a", day));
+        peaks.Observe("a", day, 10_000m);
+        peaks.Observe("a", day, 20_000m);
+        peaks.Observe("a", day, 8_000m);
+        peaks.Observe("b", day, 900m);
+        Assert.AreEqual(20_000m, peaks.Get("a", day));
+        Assert.AreEqual(900m, peaks.Get("b", day));
+        var tomorrow = day.AddDays(1);
+        Assert.IsNull(peaks.Get("a", tomorrow));
+        peaks.Observe("a", tomorrow, 100m);
+        peaks.Observe("a", day, 50_000m);
+        Assert.AreEqual(100m, peaks.Get("a", tomorrow));
+        Assert.IsNull(peaks.Get("b", tomorrow));
+    }
+
+    [TestMethod]
     public void DailyLossWarningAndLimitUseBothResultsAndIncludeTheirThresholds()
     {
         static DailyLossLevel Level(decimal? daily, decimal? unrealized, int limit = 10_000) =>
@@ -154,6 +205,25 @@ public sealed class IntradayTests
         Assert.AreEqual("1 235,00 п.", IntradayFormat.Price(quote.Position.Last).Replace('\u00a0', ' '));
         Assert.AreEqual("—", IntradayFormat.Price(quote.Position.Average));
         Assert.AreEqual("0,05234\u00a0₽", IntradayFormat.Price(new PortfolioAmount(0.05234m, "₽")));
+    }
+
+    [TestMethod]
+    public void HistoricalUsdRateUsesLatestCompletedCandleOnOrBeforeRequestedDay()
+    {
+        var day = new DateOnly(2026, 12, 20);
+        Tinkoff.InvestApi.V1.HistoricCandle Candle(int offset, long rubles, bool complete = true) => new()
+        {
+            Time = Timestamp.FromDateTimeOffset(TradeCalendar.Midnight(day.AddDays(offset))),
+            Close = new Quotation { Units = rubles },
+            IsComplete = complete
+        };
+
+        var rate = TBankPortfolio.ReadHistoricalUsdRate(
+            [Candle(1, 150), Candle(0, 100, false), Candle(-2, 90), Candle(-3, 80)], day);
+        Assert.IsNotNull(rate);
+        Assert.AreEqual(day.AddDays(-2), rate.Day);
+        Assert.AreEqual(90m, rate.Rubles);
+        Assert.IsNull(TBankPortfolio.ReadHistoricalUsdRate([Candle(1, 150), Candle(-8, 80)], day));
     }
 
     private static Task<IntradayEstimate> Estimate(params PortfolioPosition[] positions) =>

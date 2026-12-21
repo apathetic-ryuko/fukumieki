@@ -3,49 +3,51 @@
         xmlns:local="using:Fukumieki"
         x:Class="Fukumieki.InstrumentChartView">
     <Grid x:Name="ChartLayout" RowDefinitions="Auto,*,Auto" RowSpacing="8" Focusable="True" IsTabStop="False">
-        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-            <TextBox x:Name="Instruments" Classes="portfolioField instrumentSearch" PlaceholderText="Тикер или название"
-                     AutomationProperties.Name="Поиск инструмента" Tapped="OpenInstrumentList" LostFocus="EndInstrumentEdit" />
-            <Popup x:Name="InstrumentPopup" PlacementTarget="{Binding #Instruments}" Placement="Bottom"
-                   OverlayInputPassThroughElement="{Binding #Instruments}" OverlayDismissEventPassThrough="True"
-                   IsLightDismissEnabled="True" Closed="CloseInstrumentList" Width="{Binding #Instruments.Bounds.Width}">
-                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
-                        BorderThickness="1" CornerRadius="10">
-                    <Grid RowDefinitions="*,Auto" MaxHeight="280">
-                        <ListBox x:Name="InstrumentOptions" Background="Transparent" Focusable="False"
-                                 AutomationProperties.Name="Инструменты" Tapped="PickInstrument"
-                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                            <ListBox.Styles>
-                                <Style Selector="ListBoxItem">
-                                    <Setter Property="Focusable" Value="False" />
-                                </Style>
-                            </ListBox.Styles>
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="local:ChartInstrument">
-                                    <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                        <TextBlock x:Name="InstrumentStatus" Grid.Row="1" Classes="portfolioCaption" Margin="12,8"
-                                   TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite" />
-                    </Grid>
-                </Border>
-            </Popup>
-            <ComboBox x:Name="FavoriteGroups" Grid.Column="1" Classes="portfolioField" Width="144" MaxDropDownHeight="280"
-                      PlaceholderText="Избранное" AutomationProperties.Name="Список избранного"
-                      ToolTip.Tip="Выбрать список избранного" IsEnabled="False" DropDownOpened="OpenFavoriteGroups"
-                      SelectionChanged="RememberFavoriteGroup">
-                <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="local:ChartFavoriteGroup">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                    </DataTemplate>
-                </ComboBox.ItemTemplate>
-            </ComboBox>
-            <ComboBox x:Name="Timeframes" Grid.Column="2" Classes="portfolioField" MinWidth="76"
-                      AutomationProperties.Name="Таймфрейм" SelectionChanged="ChangeChart" />
-            <Button x:Name="RefreshChart" Grid.Column="3" Classes="portfolioButton" Content="Обновить"
-                    IsEnabled="False" Click="Refresh" />
-        </Grid>
+        <StackPanel x:Name="ChartToolbar" Spacing="8">
+            <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                <TextBox x:Name="Instruments" Classes="portfolioField instrumentSearch" PlaceholderText="Тикер или название"
+                         AutomationProperties.Name="Поиск инструмента" Tapped="OpenInstrumentList" LostFocus="EndInstrumentEdit" />
+                <Popup x:Name="InstrumentPopup" PlacementTarget="{Binding #Instruments}" Placement="Bottom"
+                       OverlayInputPassThroughElement="{Binding #Instruments}" OverlayDismissEventPassThrough="True"
+                       IsLightDismissEnabled="True" Closed="CloseInstrumentList" Width="{Binding #Instruments.Bounds.Width}">
+                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                            BorderThickness="1" CornerRadius="10">
+                        <Grid RowDefinitions="*,Auto" MaxHeight="280">
+                            <ListBox x:Name="InstrumentOptions" Background="Transparent" Focusable="False"
+                                     AutomationProperties.Name="Инструменты" Tapped="PickInstrument"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.Styles>
+                                    <Style Selector="ListBoxItem">
+                                        <Setter Property="Focusable" Value="False" />
+                                    </Style>
+                                </ListBox.Styles>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="local:ChartInstrument">
+                                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock x:Name="InstrumentStatus" Grid.Row="1" Classes="portfolioCaption" Margin="12,8"
+                                       TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite" />
+                        </Grid>
+                    </Border>
+                </Popup>
+                <ComboBox x:Name="FavoriteGroups" Grid.Column="1" Classes="portfolioField" Width="144" MaxDropDownHeight="280"
+                          PlaceholderText="Избранное" AutomationProperties.Name="Список избранного"
+                          ToolTip.Tip="Выбрать список избранного" IsEnabled="False" DropDownOpened="OpenFavoriteGroups"
+                          SelectionChanged="RememberFavoriteGroup">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:ChartFavoriteGroup">
+                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <ComboBox x:Name="Timeframes" Grid.Column="2" Classes="portfolioField" MinWidth="76"
+                          AutomationProperties.Name="Таймфрейм" SelectionChanged="ChangeChart" />
+                <Button x:Name="RefreshChart" Grid.Column="3" Classes="portfolioButton" Content="Обновить"
+                        IsEnabled="False" Click="Refresh" />
+            </Grid>
+        </StackPanel>
         <Border Grid.Row="1" Background="{DynamicResource WindowBrush}" BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="1" Padding="1">
             <NativeWebView x:Name="ChartView" AutomationProperties.Name="Свечной график" />

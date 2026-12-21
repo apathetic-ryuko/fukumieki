@@ -24,12 +24,16 @@ internal enum MascotConfirmationResult
 
 internal enum MascotAlertTone
 {
+    Success,
     Warning,
     Critical,
     Fatal
 }
 
-internal sealed record MascotReport(string Text, string? Account = null, IReadOnlyList<MascotReportRow>? Rows = null);
+internal enum MascotReportTone { Neutral, Profit, Loss }
+
+internal sealed record MascotReport(string Text, string? Account = null, IReadOnlyList<MascotReportRow>? Rows = null,
+    MascotReportTone Tone = MascotReportTone.Neutral);
 
 internal sealed record MascotReportRow(string Ticker, string Status);
 
@@ -157,6 +161,7 @@ public sealed partial class MascotSpeechBubble : UserControl
     private void SetAlertTone(MascotAlertTone? tone)
     {
         Classes.Set("alert", tone is not null);
+        Classes.Set("success", tone == MascotAlertTone.Success);
         Classes.Set("warning", tone == MascotAlertTone.Warning);
         Classes.Set("fatal", tone == MascotAlertTone.Fatal);
     }
@@ -180,6 +185,8 @@ public sealed partial class MascotSpeechBubble : UserControl
         var showRows = rows is not null;
         Classes.Set("report", report is not null && !showRows);
         Classes.Set("positionReport", showRows);
+        Classes.Set("profitable", report?.Tone == MascotReportTone.Profit);
+        Classes.Set("lossReport", report?.Tone == MascotReportTone.Loss);
         ReportHeader.IsVisible = ReportRows.IsVisible = showRows;
         ReportTitle.Text = showRows ? text : null;
         ReportAccount.Text = report?.Account;

@@ -214,7 +214,7 @@ public sealed partial class TradeCalendarView : UserControl
         UpdateStatus();
         try
         {
-            var rate = await CalendarExchangeRates.GetCurrentUsdAsync(broker, today, lifetime);
+            var rate = await CalendarExchangeRates.GetCurrentUsdAsync(broker, lifetime);
             if (!lifetime.IsCancellationRequested)
             {
                 _usdRate = rate;
@@ -297,9 +297,7 @@ public sealed partial class TradeCalendarView : UserControl
     {
         if (rate is null) return null;
         var rubles = rate.Rubles.ToString("0.00##", PortfolioAmount.Russian);
-        return rate.FuturesQuoteTime is { } quotedAt
-            ? $"Т‑Инвестиции · фьючерс USDRUBF · 1 $ ≈ {rubles} ₽ · {TradeCalendar.MoscowTime(quotedAt):dd.MM.yyyy HH:mm} МСК"
-            : $"Банк России · 1 $ = {rubles} ₽ · {rate.Day:dd.MM.yyyy}";
+        return $"Т‑Инвестиции · фьючерс USDRUBF · 1 $ ≈ {rubles} ₽ · {TradeCalendar.MoscowTime(rate.FuturesQuoteTime):dd.MM.yyyy HH:mm} МСК";
     }
 
     private void RenderCalendar()

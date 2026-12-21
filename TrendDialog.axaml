@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Fukumieki" x:Class="Fukumieki.TrendDialog"
+        Classes="portfolio" Width="480" SizeToContent="Height" MaxHeight="480"
+        Title="Параметры тренда" WindowStartupLocation="CenterOwner" ShowInTaskbar="False" CanResize="False">
+    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" Background="{DynamicResource SurfaceBrush}"
+            Margin="12" Padding="16" CornerRadius="16">
+        <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
+            <TextBlock x:Name="Heading" Classes="portfolioSection" />
+            <local:DetailScrollViewer Grid.Row="1" MaxHeight="288">
+                <StackPanel x:Name="Fields" Spacing="4" Margin="4,4,12,4" />
+            </local:DetailScrollViewer>
+            <StackPanel Grid.Row="2" Spacing="4">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock x:Name="SizeLabel" Classes="portfolioCaption" VerticalAlignment="Center" />
+                    <Button x:Name="ClearButton" Classes="portfolioButton" Grid.Column="1" Content="Очистить кэш…" Click="ClearCache" />
+                </Grid>
+                <TextBlock x:Name="Error" Foreground="{DynamicResource NegativeBrush}" TextWrapping="Wrap" IsVisible="False" />
+            </StackPanel>
+            <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                <Button Classes="portfolioButton" Content="Сбросить" Click="Reset" />
+                <Button Classes="portfolioButton" Grid.Column="2" Content="Отмена" IsCancel="True" Click="Cancel" />
+                <Button Classes="portfolioButton primary" Grid.Column="3" Content="Применить" IsDefault="True" Click="Apply" />
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

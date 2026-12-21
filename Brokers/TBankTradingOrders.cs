@@ -8,7 +8,7 @@ using Tinkoff.InvestApi.V1;
 
 namespace Fukumieki;
 
-internal sealed partial class TBankPortfolio : ITradingBroker
+internal sealed partial class TBankPortfolio : ITradingBroker, ICloseProfitReader
 {
     public async Task<MarketClosePosition?> ReadMarketClosePositionAsync(
         string accountId, string instrumentId, CancellationToken cancellation)
@@ -16,7 +16,7 @@ internal sealed partial class TBankPortfolio : ITradingBroker
         try
         {
             var instrument = _instruments.GetValueOrDefault(instrumentId) ??
-                (await _client.Instruments.GetInstrumentByAsync(new InstrumentRequest
+                (await _instrumentService.GetInstrumentByAsync(new InstrumentRequest
                 {
                     Id = instrumentId,
                     IdType = Guid.TryParse(instrumentId, out _) ? InstrumentIdType.Uid : InstrumentIdType.Figi
@@ -28,7 +28,7 @@ internal sealed partial class TBankPortfolio : ITradingBroker
             {
                 InstrumentId = instrumentId
             }, deadline: Deadline(), cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
-            var orders = await _client.Orders.GetOrdersAsync(new GetOrdersRequest { AccountId = accountId },
+            var orders = await _orders.GetOrdersAsync(new GetOrdersRequest { AccountId = accountId },
                 deadline: Deadline(), cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
             var positions = await _operations.GetPositionsAsync(new PositionsRequest { AccountId = accountId },
                 deadline: Deadline(), cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
@@ -77,7 +77,7 @@ internal sealed partial class TBankPortfolio : ITradingBroker
         };
         try
         {
-            var response = await _client.Orders.PostOrderAsync(request, deadline: Deadline(),
+            var response = await _orders.PostOrderAsync(request, deadline: Deadline(),
                 cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
             return ReadExecution(response.ExecutionReportStatus, response.LotsRequested, response.LotsExecuted);
         }
@@ -103,15 +103,31 @@ internal sealed partial class TBankPortfolio : ITradingBroker
 
     public async Task<OrderExecution?> ReadOrderAsync(string accountId, Guid requestId, CancellationToken cancellation)
     {
+        var state = await ReadStateAsync(accountId, requestId, cancellation).ConfigureAwait(false);
+        return state is null ? null : ReadExecution(state.ExecutionReportStatus, state.LotsRequested, state.LotsExecuted);
+    }
+
+    public async Task<decimal?> GetCloseProfitAsync(PortfolioAccount account, PendingMarketClose request,
+        DateOnly day, CancellationToken cancellation)
+    {
+        var state = await ReadStateAsync(account.Id, request.RequestId, cancellation).ConfigureAwait(false);
+        if (state is null || state.ExecutionReportStatus != OrderExecutionReportStatus.ExecutionReportStatusFill ||
+            (state.InstrumentUid != request.InstrumentId && state.Figi != request.InstrumentId) ||
+            state.Stages.Count == 0) return null;
+        var trades = await ReadIntradayTradesAsync(account, day, cancellation).ConfigureAwait(false);
+        return trades.CloseProfit(request, state.Stages.Select(stage => stage.TradeId).ToArray());
+    }
+
+    private async Task<OrderState?> ReadStateAsync(string accountId, Guid requestId, CancellationToken cancellation)
+    {
         try
         {
-            var state = await _client.Orders.GetOrderStateAsync(new GetOrderStateRequest
+            return await _orders.GetOrderStateAsync(new GetOrderStateRequest
             {
                 AccountId = accountId,
                 OrderId = requestId.ToString(),
                 OrderIdType = OrderIdType.Request
             }, deadline: Deadline(), cancellationToken: cancellation).ResponseAsync.ConfigureAwait(false);
-            return ReadExecution(state.ExecutionReportStatus, state.LotsRequested, state.LotsExecuted);
         }
         catch (RpcException error) when (error.StatusCode == StatusCode.NotFound && !cancellation.IsCancellationRequested)
         {

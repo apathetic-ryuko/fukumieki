@@ -28,7 +28,14 @@ internal sealed record OrderExecution(OrderExecutionStatus Status, long Requeste
 
 internal sealed record MarketCloseResult(OrderExecution Execution, bool IsPreviousOrder = false);
 
-internal sealed record MarketCloseEntry(string Ticker, MarketCloseResult? Result = null, Exception? Error = null);
+internal sealed record MarketCloseEntry(string Ticker, MarketCloseResult? Result = null, Exception? Error = null,
+    AutoCloseReason? Reason = null, PendingMarketClose? Request = null);
+
+internal interface ICloseProfitReader
+{
+    Task<decimal?> GetCloseProfitAsync(PortfolioAccount account, PendingMarketClose request,
+        DateOnly day, CancellationToken cancellation);
+}
 
 internal sealed record MarketClosePosition(decimal Units, int LotSize, bool Blocked, bool MarketAvailable);
 
@@ -43,11 +50,14 @@ internal sealed class OrderSubmissionUncertainException(Exception inner) :
 internal sealed class MarketCloseService(LocalSettingsStore settings)
 {
     internal async Task<MarketCloseResult> CloseAsync(ITradingBroker broker, string accountKey, string accountId,
-        string instrumentId, decimal expectedUnits, CancellationToken cancellation)
+        string instrumentId, decimal expectedUnits, CancellationToken cancellation,
+        Action<PendingMarketClose?>? trackRequest = null)
     {
+        cancellation.ThrowIfCancellationRequested();
         var pending = settings.ReadPendingMarketClose(accountKey, instrumentId);
         if (pending is { SubmissionStarted: true })
         {
+            trackRequest?.Invoke(pending);
             var execution = await broker.ReadOrderAsync(accountId, pending.RequestId, cancellation);
             if (execution is null)
                 throw new MarketCloseException("Статус предыдущей заявки неизвестен. Проверьте заявки у брокера.");
@@ -78,6 +88,7 @@ internal sealed class MarketCloseService(LocalSettingsStore settings)
             if (!settings.TryBeginMarketCloseSubmission(pending))
                 throw new MarketCloseException("Другая попытка закрытия позиции уже началась.");
             cancellation.ThrowIfCancellationRequested();
+            trackRequest?.Invoke(pending with { SubmissionStarted = true });
             keepReservation = true;
             var result = await broker.SubmitOrderAsync(order, cancellation);
             keepReservation = !result.IsTerminal || result.ExecutedLots > 0 || result.Status == OrderExecutionStatus.Filled;
@@ -91,7 +102,11 @@ internal sealed class MarketCloseService(LocalSettingsStore settings)
         }
         finally
         {
-            if (!keepReservation) settings.ClearPendingMarketClose(pending);
+            if (!keepReservation)
+            {
+                trackRequest?.Invoke(null);
+                settings.ClearPendingMarketClose(pending);
+            }
         }
     }
 

@@ -28,6 +28,7 @@ public sealed partial class InstrumentChartView : UserControl
     private static readonly TimeframeOption[] Options =
     [
         new("1m", ChartTimeframe.Minute), new("5m", ChartTimeframe.FiveMinutes),
+        new("15m", ChartTimeframe.FifteenMinutes),
         new("1h", ChartTimeframe.Hour), new("4h", ChartTimeframe.FourHours),
         new("1d", ChartTimeframe.Day), new("1w", ChartTimeframe.Week)
     ];
@@ -46,6 +47,7 @@ public sealed partial class InstrumentChartView : UserControl
     private bool _settingInstrumentText;
     private ChartInstrument[] _initialInstruments = [];
     private ChartInstrument[] _instrumentMatches = [];
+    private ChartInstrument? _singlePosition;
     private (string Script, string Status)? _plot;
     private IReadOnlyList<PortfolioPosition> _portfolioPositions = [];
     private ChartPositionMarker? _shownPosition;
@@ -95,18 +97,22 @@ public sealed partial class InstrumentChartView : UserControl
         Loaded += (_, _) =>
         {
             _loaded = true;
+            SyncFavoriteGroup();
             if (FavoriteGroups.SelectedItem is null) _ = LoadFavoritesAsync(showInstruments: false);
             if (SelectedInstrument is not null && _load is null) _ = LoadChartAsync(keepPlot: _plot is not null);
+            else if (SelectedInstrument is null) _ = InitializeTrendInstrumentAsync();
         };
         Unloaded += (_, _) =>
         {
             _loaded = false;
+            _initialLookup?.Cancel();
             _search?.Cancel();
             _favorites?.Cancel();
             InstrumentPopup.IsOpen = FavoriteGroups.IsDropDownOpen = false;
             _load?.Cancel();
             _load = null;
             _live?.Cancel();
+            StopTrend();
             SetChartLoading(false);
         };
     }
@@ -126,12 +132,16 @@ public sealed partial class InstrumentChartView : UserControl
     internal void SetSource(IInstrumentChartData? source)
     {
         if (ReferenceEquals(_source, source)) return;
+        _initialLookup?.Cancel();
         _search?.Cancel();
         _favorites?.Cancel();
         _load?.Cancel();
         _live?.Cancel();
         var clearChart = SelectedInstrument is not null;
         _source = source;
+        StopTrend();
+        _histories.Clear();
+        if (_trend?.KeepHistory == true) _disk = _settings?.CreateCandleCache();
         _seeded = false;
         _initialInstruments = [];
         _plot = null;
@@ -146,6 +156,7 @@ public sealed partial class InstrumentChartView : UserControl
         if (clearChart) _ = LoadChartAsync();
         ChartStatus.Text = source is null ? "Подключите Т‑Инвестиции для поиска инструментов." : SearchPrompt;
         if (_loaded) _ = LoadFavoritesAsync(showInstruments: false);
+        if (_loaded) _ = InitializeTrendInstrumentAsync();
     }
 
     internal void SeedPositions(ChartInstrument[] instruments)
@@ -166,6 +177,12 @@ public sealed partial class InstrumentChartView : UserControl
     internal void SetPortfolioPositions(IReadOnlyList<PortfolioPosition> positions)
     {
         _portfolioPositions = positions;
+        var single = ChartInstrument.SinglePosition(positions);
+        if (single != _singlePosition)
+        {
+            _singlePosition = single;
+            if (InstrumentPopup.IsOpen) UpdateInstrumentOptions();
+        }
         _ = UpdatePositionMarkerAsync();
     }
 
@@ -406,9 +423,7 @@ public sealed partial class InstrumentChartView : UserControl
 
     private void UpdateInstrumentOptions()
     {
-        InstrumentOptions.ItemsSource = SelectedInstrument is { } active
-            ? new[] { active }.Concat(_instrumentMatches.Where(row => row.Id != active.Id)).ToArray()
-            : _instrumentMatches;
+        InstrumentOptions.ItemsSource = ChartInstrument.SearchRows(SelectedInstrument, _singlePosition, _instrumentMatches);
         InstrumentOptions.SelectedIndex = -1;
         if (InstrumentOptions.ItemCount > 0) InstrumentOptions.ScrollIntoView(0);
     }
@@ -447,10 +462,21 @@ public sealed partial class InstrumentChartView : UserControl
 
     private async Task SelectInstrumentAsync(ChartInstrument instrument)
     {
+        _initialLookup?.Cancel();
         _seeded = true;
         var changed = SelectedInstrument?.Id != instrument.Id;
         SelectedInstrument = instrument;
         InstrumentPopup.IsOpen = false;
+        if (_trend is not null)
+        {
+            try { _settings?.SaveTrendInstrument(instrument); }
+            catch (Exception error) when (LocalSettingsStore.IsStorageError(error))
+            {
+                if (changed) await LoadChartAsync();
+                if (SelectedInstrument == instrument) ChartStatus.Text = "Не удалось сохранить выбранный инструмент.";
+                return;
+            }
+        }
         if (changed) await LoadChartAsync();
     }
 
@@ -458,15 +484,17 @@ public sealed partial class InstrumentChartView : UserControl
     {
         if (ReferenceEquals(e.Source, Timeframes)) await LoadChartAsync();
     }
-    private async void Refresh(object? sender, RoutedEventArgs e) => await LoadChartAsync();
+    private async void Refresh(object? sender, RoutedEventArgs e) =>
+        await LoadChartAsync(keepPlot: _trend is not null && _plot is not null, refresh: true);
 
     private Task UpdateInstrumentTitleAsync(int revision, ChartInstrument? instrument) =>
         ChartView.InvokeScript($"window.setInstrumentTitle({revision}, {JsonSerializer.Serialize(instrument?.DisplayName ?? "")})");
 
-    private async Task LoadChartAsync(bool keepPlot = false)
+    private async Task LoadChartAsync(bool keepPlot = false, bool refresh = false)
     {
         _load?.Cancel();
         _live?.Cancel();
+        StopTrend();
         using var load = new CancellationTokenSource();
         _load = load;
         var revision = ++_revision;
@@ -491,11 +519,18 @@ public sealed partial class InstrumentChartView : UserControl
             if (_source is null || instrument is null || option is null) return;
 
             var source = _source;
+            var status = $"{instrument.Ticker} · {option.Label} · Т‑Инвестиции · МСК";
+            if (_trend is not null)
+            {
+                await StartTrendAsync(source, instrument, option.Value, status, keepPlot, refresh, load.Token);
+                load.Token.ThrowIfCancellationRequested();
+                if (_loaded) _ = WatchCandlesAsync(source, instrument, option.Value, revision, status);
+                return;
+            }
             var rows = await source.GetChartCandlesAsync(instrument.Id, option.Value, load.Token);
             load.Token.ThrowIfCancellationRequested();
             await _webReady.Task.WaitAsync(TimeSpan.FromSeconds(8), load.Token);
             load.Token.ThrowIfCancellationRequested();
-            var status = $"{instrument.Ticker} · {option.Label} · Т‑Инвестиции · МСК";
             await ShowSnapshotAsync(rows, option.Value, revision, keepPlot, status, load.Token);
             if (!load.IsCancellationRequested && _loaded)
                 _ = WatchCandlesAsync(source, instrument, option.Value, revision, status);
@@ -558,7 +593,11 @@ public sealed partial class InstrumentChartView : UserControl
                 var throttled = false;
                 try
                 {
-                    if (retry > 0)
+                    if (retry > 0 && _trend is not null)
+                    {
+                        await SyncTrendAsync();
+                    }
+                    else if (retry > 0)
                     {
                         var rows = await source.GetChartCandlesAsync(instrument.Id, timeframe, token);
                         await ShowSnapshotAsync(rows, timeframe, revision, preserveRange: true, label, token);
@@ -567,11 +606,12 @@ public sealed partial class InstrumentChartView : UserControl
                     await foreach (var row in source.WatchChartCandlesAsync(instrument.Id, timeframe, token))
                     {
                         token.ThrowIfCancellationRequested();
+                        if (_trend is not null && !ReceiveTick(row)) continue;
                         var json = JsonSerializer.Serialize(ToChartRow(row, timeframe), ChartJson);
                         await ChartView.InvokeScript($"window.updateCandle({revision}, {json})");
                         token.ThrowIfCancellationRequested();
                         retry = 0;
-                        ChartStatus.Text = label;
+                        if (_trend is null) ChartStatus.Text = label;
                     }
                 }
                 catch (BrokerRequestException error)

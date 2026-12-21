@@ -1,0 +1,20 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Fukumieki.RiskAcceptanceDialog"
+        Classes="portfolio" Title="Active Risk Management"
+        Width="496" SizeToContent="Height" CanResize="False"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <Border Margin="16" Padding="24" CornerRadius="16" BorderThickness="1"
+            BorderBrush="{DynamicResource LineBrush}" Background="{DynamicResource SurfaceBrush}">
+        <StackPanel Spacing="16">
+            <TextBlock Classes="portfolioSection" Text="Принятие риска" />
+            <TextBlock TextWrapping="Wrap"
+                       Text="Данный режим подразумевает отправку боевых торговых заявок, что может привести к убыткам. Убедитесь, что активна только одна запущенная сессия fukumieki. Используйте только внутри дня." />
+            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton" Classes="portfolioButton" Content="Отмена" IsCancel="True" Click="Cancel" />
+                <Button x:Name="ConfirmButton" Classes="portfolioButton primary"
+                        Content="Я понимаю и контролирую риск" Click="Confirm" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

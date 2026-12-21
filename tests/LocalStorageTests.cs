@@ -7,6 +7,50 @@ namespace Fukumieki.Tests;
 public sealed class LocalStorageTests
 {
     [TestMethod]
+    public void RiskParametersDefaultForOlderSettingsAndPersistIndependently()
+    {
+        using var profile = new TemporaryProfile();
+        File.WriteAllText(profile.SettingsPath, """{"dailyLossLimit":18000,"fatalLossLimit":30}""");
+        var store = new LocalSettingsStore(profile.SettingsPath);
+        Assert.AreEqual(new RiskParameters(10_000, 50, 5_000, 50), store.ReadRiskParameters());
+
+        store.SaveDailyProfitTarget(20_000);
+        store.SaveDailyProfitProtectionLevel(70);
+        store.SaveTradeLossLimit(3_500);
+        store.SaveProfitProtectionLevel(40);
+        store.SaveTrailingStopTriggerLevel(3);
+
+        var reopened = new LocalSettingsStore(profile.SettingsPath);
+        Assert.AreEqual(new RiskParameters(20_000, 70, 3_500, 40, 3), reopened.ReadRiskParameters());
+        Assert.AreEqual(18_000, reopened.ReadPreferences().DailyLossLimit);
+        Assert.AreEqual(30, reopened.ReadPreferences().FatalLossLimit);
+    }
+
+    [TestMethod]
+    public void ExistingRiskSettingsWithoutTriggerUseOnePercent()
+    {
+        using var profile = new TemporaryProfile();
+        File.WriteAllText(profile.SettingsPath, """{"risk":{"tradeLossLimit":3000,"profitProtectionLevel":60}}""");
+        Assert.AreEqual(new RiskParameters(10_000, 50, 3_000, 60, 1),
+            new LocalSettingsStore(profile.SettingsPath).ReadRiskParameters());
+    }
+
+    [TestMethod]
+    public void RiskParametersClampAmountsAndPercentages()
+    {
+        using var profile = new TemporaryProfile();
+        var store = new LocalSettingsStore(profile.SettingsPath);
+        store.SaveDailyProfitTarget(-1);
+        store.SaveDailyProfitProtectionLevel(101);
+        store.SaveTradeLossLimit(100_000_001);
+        store.SaveProfitProtectionLevel(-1);
+        store.SaveTrailingStopTriggerLevel(101);
+        Assert.AreEqual(new RiskParameters(0, 100, 100_000_000, 0, 100), store.ReadRiskParameters());
+        store.SaveTrailingStopTriggerLevel(-1);
+        Assert.AreEqual(0, store.ReadRiskParameters().TrailingStopTriggerLevel);
+    }
+
+    [TestMethod]
     public void FatalLossLimitDefaultsForOlderSettingsAndPersistsWithinBounds()
     {
         using var profile = new TemporaryProfile();
@@ -105,6 +149,26 @@ public sealed class LocalStorageTests
 
         File.WriteAllText(profile.SettingsPath, """{"activeAccountId":"older-account"}""");
         Assert.IsFalse(reopened.ReadPreferences().UseDarkTheme);
+    }
+
+    [TestMethod]
+    public void KeepDisplayOnDefaultsToOffAndPersistsIndependentlyOfSleepPreference()
+    {
+        using var profile = new TemporaryProfile();
+        File.WriteAllText(profile.SettingsPath, """{"preventSleep":false}""");
+        var store = new LocalSettingsStore(profile.SettingsPath);
+        Assert.IsFalse(store.ReadPreferences().KeepDisplayOn);
+
+        store.SaveKeepDisplayOn(true);
+        var reopened = new LocalSettingsStore(profile.SettingsPath);
+        Assert.IsTrue(reopened.ReadPreferences().KeepDisplayOn);
+        Assert.IsFalse(reopened.ReadPreferences().PreventSleep);
+
+        reopened.SavePreventSleep(true);
+        Assert.IsTrue(store.ReadPreferences().KeepDisplayOn);
+        store.SaveKeepDisplayOn(false);
+        Assert.IsFalse(reopened.ReadPreferences().KeepDisplayOn);
+        Assert.IsTrue(reopened.ReadPreferences().PreventSleep);
     }
 
     [TestMethod]

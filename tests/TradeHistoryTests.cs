@@ -227,6 +227,197 @@ public sealed class TradeHistoryTests
         Assert.AreEqual(0m, await broker.GetDailyProfitAsync(NewAccount(), today, CancellationToken.None));
     }
 
+    [TestMethod]
+    public async Task CloseProfitMatchesAllFillsOfOnlyTheRequestedOrderNetOfBothCommissions()
+    {
+        using var profile = new TemporaryProfile();
+        var fake = new OperationsStub();
+        var account = NewAccount();
+        var day = TradeCalendar.MoscowDate(Now);
+        var opening = Order("open", day, OperationType.Buy, 10, 100, 9);
+        opening.Commission = new() { Currency = "rub", Units = 10 };
+        var close = Order("final", day, OperationType.Sell, 6, 110, 11);
+        close.Commission = new() { Currency = "rub", Units = 2 };
+        close.TradesInfo = new OperationItemTrades();
+        close.TradesInfo.Trades.AddRange(new[] {
+            new OperationItemTrade { Num = "1", Date = close.Date, Price = close.Price, Quantity = 2 },
+            new OperationItemTrade { Num = "2", Date = close.Date, Price = close.Price, Quantity = 4 }
+        });
+        fake.Operations.AddRange([opening, Order("prior", day, OperationType.Sell, 4, 150, 10), close]);
+        using var broker = Connect(fake, new LocalSettingsStore(profile.SettingsPath).CreateTradeHistoryCache());
+        var report = await broker.ReadIntradayTradesAsync(account, day, default);
+        var request = new PendingMarketClose(account.Id, "test-instrument", Guid.NewGuid(), 6);
+        Assert.AreEqual(52m, report.CloseProfit(request, ["1", "2"]));
+        Assert.IsNull(report.CloseProfit(request, ["2"]));
+        Assert.IsNull(report.CloseProfit(request, ["1", "1"]));
+        Assert.IsNull(report.CloseProfit(request with { StartingUnits = -6 }, ["1", "2"]));
+        Assert.IsNull(report.CloseProfit(request with { InstrumentId = "other" }, ["1", "2"]));
+    }
+
+    [TestMethod]
+    public async Task FilledDerivativeOrderUsesPointValueAndNeoCommissionConversion()
+    {
+        foreach (var neo in new[] { false, true })
+        {
+            using var profile = new TemporaryProfile();
+            var fake = new OperationsStub();
+            var account = NewAccount();
+            var day = TradeCalendar.MoscowDate(Now);
+            var open = Order("open", day, OperationType.Sell, 2, 120, 9);
+            var close = Order("close", day, OperationType.Buy, 2, 110, 11);
+            foreach (var order in new[] { open, close })
+            {
+                order.ClassCode = neo ? "SPBDMFUT" : "SPBFUT";
+                order.InstrumentType = "futures";
+                order.Price.Currency = "pt.";
+                order.Commission = new() { Currency = neo ? "usd" : "rub", Units = 1 };
+                order.TradesInfo = new OperationItemTrades();
+                order.TradesInfo.Trades.Add(new OperationItemTrade
+                    { Num = order.Id + "-fill", Date = order.Date, Quantity = 2, Price = order.Price });
+                fake.Operations.Add(order);
+            }
+            var request = new PendingMarketClose(account.Id, "test-instrument", Guid.NewGuid(), -2);
+            using var broker = new TBankPortfolio("unused-test-token",
+                new LocalSettingsStore(profile.SettingsPath).CreateTradeHistoryCache(), new FixedClock(), fake,
+                new MarginStub(), new OrderStateStub(request.RequestId));
+            // 20 points at 200 RUB per point. For Neo, 200 / 2 = 100 RUB per USD.
+            Assert.AreEqual(neo ? 3800m : 3998m, await broker.GetCloseProfitAsync(account, request, day, default));
+        }
+    }
+
+    [TestMethod]
+    public async Task IntradayPollRecoversNeoPositionProfitOnTheSameAccountAfterMissingCurrency()
+    {
+        using var profile = new TemporaryProfile();
+        var clock = new FixedClock();
+        var instruments = new DelayedCurrencyStub();
+        using var broker = new TBankPortfolio("unused-test-token",
+            new LocalSettingsStore(profile.SettingsPath).CreateTradeHistoryCache(), clock,
+            new NeoPortfolioStub(), instruments);
+
+        async Task<decimal?> Poll()
+        {
+            var portfolio = await broker.GetIntradayPortfolioAsync("same-account", default);
+            return (await IntradayEstimate.FromPortfolioAsync(portfolio, PostingDay, default)).Unrealized;
+        }
+
+        Assert.IsNull(await Poll());
+        Assert.IsNull(await Poll());
+        Assert.AreEqual(1, instruments.Calls);
+        clock.Current = clock.Current.AddSeconds(15);
+        Assert.AreEqual(-150m, await Poll());
+        Assert.AreEqual(-150m, await Poll());
+        Assert.AreEqual(2, instruments.Calls);
+    }
+
+    private sealed class DelayedCurrencyStub : InstrumentsService.InstrumentsServiceClient
+    {
+        internal int Calls { get; private set; }
+
+        public override AsyncUnaryCall<InstrumentResponse> GetInstrumentByAsync(InstrumentRequest request,
+            Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Reply(new InstrumentResponse { Instrument = new() { Currency = Calls == 1 ? "" : "rub" } });
+        }
+    }
+
+    private sealed class NeoPortfolioStub : OperationsService.OperationsServiceClient
+    {
+        public override AsyncUnaryCall<PortfolioResponse> GetPortfolioAsync(PortfolioRequest request,
+            Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
+        {
+            Assert.AreEqual("same-account", request.AccountId);
+            return Reply(new PortfolioResponse
+            {
+                Positions =
+                {
+                    new Tinkoff.InvestApi.V1.PortfolioPosition
+                    {
+                        InstrumentUid = "neo", ClassCode = "SPBDMFUT", Quantity = new() { Units = 100 },
+                        ExpectedYield = new() { Units = -150 }, CurrentPrice = new() { Currency = "pt.", Units = 300 }
+                    },
+                    // Keep the multi-position poll independent of the separate live-quote endpoint.
+                    new Tinkoff.InvestApi.V1.PortfolioPosition
+                    {
+                        InstrumentUid = "share", InstrumentType = "share", Quantity = new() { Units = 1 },
+                        ExpectedYield = new(), CurrentPrice = new() { Currency = "rub", Units = 100 }
+                    }
+                }
+            });
+        }
+    }
+
+    [TestMethod]
+    public async Task UsdConversionUsesBrokerRateAndRecoversWhenItBecomesAvailable()
+    {
+        var position = new PortfolioPosition("USD", "USD instrument", PortfolioAssetKind.Share, 1, null, null, new(-10, "USD"));
+        var portfolio = new BrokerPortfolio(null, [position]);
+        var broker = new FxBroker();
+        Assert.IsNull((await IntradayEstimate.FromPortfolioAsync(portfolio, PostingDay, default, broker)).Unrealized);
+        broker.Quote = new UsdRate(90m, PostingDay, TradeCalendar.Midnight(PostingDay));
+        Assert.AreEqual(-900m, (await IntradayEstimate.FromPortfolioAsync(portfolio, PostingDay, default, broker)).Unrealized);
+        Assert.AreEqual(90m, (await CalendarExchangeRates.GetCurrentUsdAsync(broker, default)).Rubles);
+        var unsupported = portfolio with { Positions = [position with { Result = new(-10, "EUR") }] };
+        Assert.IsNull((await IntradayEstimate.FromPortfolioAsync(unsupported, PostingDay, default, broker)).Unrealized);
+        Assert.AreEqual(2, broker.HistoricalRequests);
+        broker.Quote = null;
+        await Assert.ThrowsExactlyAsync<TradeCalendarException>(
+            () => CalendarExchangeRates.GetCurrentUsdAsync(broker, default));
+    }
+
+    private sealed class FxBroker : IPortfolioBroker
+    {
+        internal UsdRate? Quote { get; set; }
+        internal int HistoricalRequests { get; private set; }
+
+        public Task<UsdRate?> GetUsdRateForDayAsync(DateOnly day, CancellationToken cancellation)
+        {
+            Assert.AreEqual(PostingDay, day);
+            HistoricalRequests++;
+            return Task.FromResult(Quote);
+        }
+
+        public Task<UsdRate?> GetIndicativeUsdRateAsync(CancellationToken cancellation) => Task.FromResult(Quote);
+        public Task<PortfolioAccount[]> GetAccountsAsync(CancellationToken cancellation) => throw new NotSupportedException();
+        public Task<BrokerPortfolio> GetPortfolioAsync(string accountId, CancellationToken cancellation) => throw new NotSupportedException();
+        public Task<decimal> GetDailyProfitAsync(PortfolioAccount account, DateOnly day, CancellationToken cancellation) => throw new NotSupportedException();
+        public Task<TradeMonth> GetTradeMonthAsync(PortfolioAccount account, DateOnly month, bool refresh,
+            CancellationToken cancellation) => throw new NotSupportedException();
+        public void Dispose() { }
+    }
+
+    private static AsyncUnaryCall<T> Reply<T>(T result) => new(Task.FromResult(result),
+        Task.FromResult(new Metadata()), () => Status.DefaultSuccess, () => new Metadata(), () => { });
+
+    private sealed class MarginStub : InstrumentsService.InstrumentsServiceClient
+    {
+        public override AsyncUnaryCall<GetFuturesMarginResponse> GetFuturesMarginAsync(GetFuturesMarginRequest request,
+            Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default) =>
+            Reply(new GetFuturesMarginResponse
+                { MinPriceIncrement = new() { Units = 1 }, MinPriceIncrementAmount = new() { Units = 200 } });
+
+        public override AsyncUnaryCall<FutureResponse> FutureByAsync(InstrumentRequest request,
+            Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default) =>
+            Reply(new FutureResponse { Instrument = new() { BasicAssetSize = new() { Units = 2 } } });
+    }
+
+    private sealed class OrderStateStub(Guid requestId) : OrdersService.OrdersServiceClient
+    {
+        public override AsyncUnaryCall<OrderState> GetOrderStateAsync(GetOrderStateRequest request,
+            Metadata? headers = null, DateTime? deadline = null, CancellationToken cancellationToken = default)
+        {
+            Assert.AreEqual(requestId.ToString(), request.OrderId);
+            Assert.AreEqual(OrderIdType.Request, request.OrderIdType);
+            return Reply(new OrderState
+            {
+                Figi = "test-instrument", LotsRequested = 2, LotsExecuted = 2,
+                ExecutionReportStatus = OrderExecutionReportStatus.ExecutionReportStatusFill,
+                Stages = { new OrderStage { TradeId = "close-fill", Quantity = 2 } }
+            });
+        }
+    }
+
     private static PortfolioAccount NewAccount(DateOnly? openedDay = null) =>
         new(Guid.NewGuid().ToString("N"), "Test account") { OpenedDay = openedDay ?? Month };
 
@@ -259,7 +450,8 @@ public sealed class TradeHistoryTests
 
     private sealed class FixedClock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => Now;
+        internal DateTimeOffset Current { get; set; } = Now;
+        public override DateTimeOffset GetUtcNow() => Current;
     }
 
     private sealed class OperationsStub : OperationsService.OperationsServiceClient

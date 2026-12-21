@@ -6,6 +6,38 @@
         Title="Fukumieki"
         Width="1100" Height="900" MinWidth="640" MinHeight="480"
         WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <Flyout x:Key="StopOrderHelp" Placement="Bottom" FlyoutPresenterClasses="appSettings">
+            <StackPanel Width="436" Spacing="12">
+                <TextBlock Classes="portfolioSection" Text="Как работают стопы" />
+                <local:DetailScrollViewer MaxHeight="300" Focusable="True">
+                    <StackPanel Spacing="8" Margin="0,0,12,0">
+                        <StackPanel.Styles>
+                            <Style Selector="TextBlock">
+                                <Setter Property="TextWrapping" Value="Wrap" />
+                                <Setter Property="LineHeight" Value="20" />
+                            </Style>
+                            <Style Selector="TextBlock.heading">
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                                <Setter Property="Margin" Value="0,4,0,0" />
+                            </Style>
+                        </StackPanel.Styles>
+                        <TextBlock Text="Подтвердите Active Risk Management и включите один или оба стопа. Каждый действует отдельно на все открытые и новые позиции счёта. Денежные остатки пропускаются. Одна часть хеджа может закрыться без другой." />
+                        <TextBlock Classes="heading" Text="Стоп-лосс · Auto Close losing trade" />
+                        <TextBlock Text="Убыток по позиции в рублях сравнивается с лимитом. При лимите 5 000 ₽ результат −5 000 ₽ уже запускает закрытие. Прибыль других позиций не учитывается. При нулевом лимите достаточно любого убытка." />
+                        <TextBlock Classes="heading" Text="Трейлинг-стоп · Trailing stop for profit protection" />
+                        <TextBlock Text="Порог считается от средней цены входа. Для лонга от 100 при пороге 1% защита включается на 101, для шорта — на 99. При пороге 0% нужно движение в пользу позиции." />
+                        <TextBlock Text="Защита 50% сохраняет половину лучшего движения от входа. Если лонг вырос со 100 до 106, закрытие сработает на 103 или ниже. Если шорт упал со 100 до 94 — на 97 или выше. При 100% достаточно первого отката, при 0% — возврата к входу или хуже." />
+                        <TextBlock Text="После частичного выхода ценовая граница сохраняется. При увеличении объёма, изменении средней цены, развороте, новом входе или изменении параметров трейлинга отсчёт начинается заново." />
+                        <TextBlock Classes="heading" Text="От проверки до исполнения" />
+                        <TextBlock Text="Приложение опрашивает портфель примерно раз в секунду и повторно проверяет условие и объём. Если условие исчезло, объём изменился или данных недостаточно, заявка не отправляется. При совпадении двух сигналов по одной позиции отправляется одна заявка." />
+                        <TextBlock Text="Лонг закрывается продажей, шорт — покупкой всего объёма по рынку без подтверждения. Цена исполнения может отличаться от расчётной. При частичном исполнении или неизвестном статусе проверьте заявку у брокера." />
+                        <TextBlock Text="Для обоих стопов отчёт показывает P&amp;L закрытого объёма с учётом известных комиссий. При прибыли фон зелёный, при убытке красный, при нуле нейтральный. Если исполнение ещё не найдено в истории, результат пока недоступен. Стопы работают внутри запущенного приложения при наличии связи. При скрытом маскоте отчёт появится справа внизу экрана. Выключение режима сбрасывает максимумы. Уже отправленные заявки остаются у брокера. При смене счёта и перезапуске режим выключен." />
+                    </StackPanel>
+                </local:DetailScrollViewer>
+            </StackPanel>
+        </Flyout>
+    </Window.Resources>
     <Grid>
         <TabControl x:Name="AccountViews" SelectedIndex="0">
             <TabControl.Template>
@@ -31,7 +63,7 @@
             </TabControl.Template>
             <TabControl.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" />
+                    <WrapPanel Orientation="Horizontal" />
                 </ItemsPanelTemplate>
             </TabControl.ItemsPanel>
             <TabControl.Tag>
@@ -218,45 +250,161 @@
                 <local:TradeCalendarView x:Name="CalendarView" />
             </TabItem>
             <TabItem Header="Intraday" Classes="accountTab">
-                <ScrollViewer x:Name="IntradayScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                    <Grid x:Name="IntradayContent" Focusable="True" IsTabStop="False" MinHeight="{Binding #IntradayScroll.Viewport.Height}"
-                          RowDefinitions="Auto,*" ColumnDefinitions="Auto,*" ColumnSpacing="8" RowSpacing="12">
-                        <StackPanel x:Name="IntradayControls" HorizontalAlignment="Left" VerticalAlignment="Top" Spacing="8">
-                            <StackPanel x:Name="MascotOptions">
-                                <CheckBox x:Name="ShowDailyPanel" Classes="portfolioCheckBox" IsChecked="True"
-                                          Content="Show Daily P&amp;L panel" />
-                                <CheckBox x:Name="PinPanel" Classes="portfolioCheckBox"
-                                          AutomationProperties.Name="Pin Daily P&amp;L panel to this tab"
-                                          ToolTip.Tip="Закрепить маскота и табло на Intraday. На других вкладках они будут в отдельном окне.">
-                                    <TextBlock Text="Pin Daily P&amp;L panel to this tab" TextWrapping="Wrap" />
-                                </CheckBox>
-                                <Grid Margin="0,8,0,0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
-                                    <TextBlock Classes="portfolioCaption" Text="Масштаб маскота и табло" />
-                                    <TextBlock x:Name="IntradayScaleValue" Grid.Column="1" Classes="portfolioCaption" Text="125%" />
-                                    <Slider x:Name="IntradayScale" Grid.Row="1" Grid.ColumnSpan="2"
-                                            Minimum="75" Maximum="200" Value="125" TickFrequency="5" IsSnapToTickEnabled="True"
-                                            SmallChange="5" LargeChange="25" MinHeight="36"
-                                            AutomationProperties.Name="Масштаб маскота и табло, проценты" />
-                                </Grid>
-                                <Button Classes="portfolioButton" Content="Поговорить с маскотом" Margin="0,8,0,0"
-                                        Click="TalkToMascot" />
-                            </StackPanel>
-                            <Grid ColumnDefinitions="Auto,160" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
-                                <TextBlock Classes="portfolioCaption" Text="Daily loss limit, ₽" VerticalAlignment="Center" />
-                                <NumericUpDown x:Name="DailyLossLimitInput" Grid.Column="1" Classes="portfolioField limitInput"
-                                               Increment="1000" ParsingNumberStyle="Integer,AllowThousands"
-                                               AutomationProperties.Name="Daily loss limit, рубли" />
-                                <TextBlock Grid.Row="1" Classes="portfolioCaption" Text="Fatal loss limit, %" VerticalAlignment="Center" />
-                                <NumericUpDown x:Name="FatalLossLimitInput" Grid.Row="1" Grid.Column="1" Classes="portfolioField limitInput"
-                                               Increment="1" ParsingNumberStyle="Integer"
-                                               AutomationProperties.Name="Fatal loss limit, проценты" />
+                <TabControl x:Name="IntradayViews" SelectedIndex="0" Margin="-16,0" Padding="16,12,16,0">
+                    <TabControl.Template>
+                        <ControlTemplate>
+                            <Grid RowDefinitions="Auto,*">
+                                <Border Grid.Row="1" Height="16" VerticalAlignment="Top"
+                                        BorderBrush="{DynamicResource LineBrush}" BorderThickness="1,1,1,0"
+                                        CornerRadius="16,16,0,0" IsHitTestVisible="False" />
+                                <Border Padding="16,0" Margin="0,0,0,-1">
+                                    <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                                </Border>
+                                <ContentPresenter Name="PART_SelectedContentHost" Grid.Row="1"
+                                                  Padding="{TemplateBinding Padding}"
+                                                  Content="{TemplateBinding SelectedContent}"
+                                                  ContentTemplate="{TemplateBinding SelectedContentTemplate}" />
                             </Grid>
-                        </StackPanel>
-                        <Panel x:Name="IntradayDock" Grid.Column="1" IsVisible="False"
-                               HorizontalAlignment="Right" VerticalAlignment="Top" />
-                        <local:InstrumentChartView x:Name="IntradayChart" Grid.Row="1" Grid.ColumnSpan="2" MinHeight="160" />
-                    </Grid>
-                </ScrollViewer>
+                        </ControlTemplate>
+                    </TabControl.Template>
+                    <TabItem Header="Chart" Classes="accountTab">
+                        <ScrollViewer x:Name="IntradayScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <Grid x:Name="IntradayContent" MinHeight="{Binding #IntradayScroll.Viewport.Height}"
+                                  RowDefinitions="Auto,*" ColumnDefinitions="Auto,*" ColumnSpacing="8" RowSpacing="12">
+                                <StackPanel x:Name="MascotOptions" HorizontalAlignment="Left" VerticalAlignment="Top">
+                                    <CheckBox x:Name="ShowDailyPanel" Classes="portfolioCheckBox" IsChecked="True"
+                                              Content="Show Daily P&amp;L panel" />
+                                    <CheckBox x:Name="PinPanel" Classes="portfolioCheckBox"
+                                              AutomationProperties.Name="Pin Daily P&amp;L panel to this tab"
+                                              ToolTip.Tip="Закрепить маскота и табло на Intraday → Chart. На других вкладках они будут в отдельном окне.">
+                                        <TextBlock Text="Pin Daily P&amp;L panel to this tab" TextWrapping="Wrap" />
+                                    </CheckBox>
+                                    <Grid Margin="0,8,0,0" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                                        <TextBlock Classes="portfolioCaption" Text="Масштаб маскота и табло" />
+                                        <TextBlock x:Name="IntradayScaleValue" Grid.Column="1" Classes="portfolioCaption" Text="125%" />
+                                        <Slider x:Name="IntradayScale" Grid.Row="1" Grid.ColumnSpan="2"
+                                                Minimum="75" Maximum="200" Value="125" TickFrequency="5" IsSnapToTickEnabled="True"
+                                                SmallChange="5" LargeChange="25" MinHeight="36"
+                                                AutomationProperties.Name="Масштаб маскота и табло, проценты" />
+                                    </Grid>
+                                    <Button Classes="portfolioButton" Content="Поговорить с маскотом" Margin="0,8,0,0"
+                                            Click="TalkToMascot" />
+                                </StackPanel>
+                                <Panel x:Name="IntradayDock" Grid.Column="1" IsVisible="False"
+                                       HorizontalAlignment="Right" VerticalAlignment="Top" />
+                                <local:InstrumentChartView x:Name="IntradayChart" Grid.Row="1" Grid.ColumnSpan="2" MinHeight="160" />
+                            </Grid>
+                        </ScrollViewer>
+                    </TabItem>
+                    <TabItem Header="Risk Management" Classes="accountTab">
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <UniformGrid x:Name="RiskCards" Columns="2" Margin="-6,0,-6,0" VerticalAlignment="Top"
+                                         Focusable="True" IsTabStop="False">
+                                <UniformGrid.Styles>
+                                    <Style Selector="Border.riskCard">
+                                        <Setter Property="Margin" Value="6" />
+                                        <Setter Property="Padding" Value="16" />
+                                        <Setter Property="CornerRadius" Value="16" />
+                                        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+                                        <Setter Property="BorderThickness" Value="1" />
+                                    </Style>
+                                    <Style Selector="TextBlock.riskLabel">
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                    </Style>
+                                    <Style Selector="TextBlock.riskLabel:disabled">
+                                        <Setter Property="Opacity" Value="0.6" />
+                                    </Style>
+                                    <Style Selector="ToggleSwitch.appSetting">
+                                        <Setter Property="OnContent" Value="{x:Null}" />
+                                        <Setter Property="OffContent" Value="{x:Null}" />
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                    </Style>
+                                    <!-- Dragging the knob must not bypass the activation prompt. -->
+                                    <Style Selector="ToggleSwitch#ActiveRiskToggle:not(:checked) /template/ :is(Panel)#PART_MovingKnobs">
+                                        <Setter Property="IsHitTestVisible" Value="False" />
+                                    </Style>
+                                </UniformGrid.Styles>
+                                <Border Classes="riskCard">
+                                    <Grid ColumnDefinitions="*,144" ColumnSpacing="12" RowSpacing="12"
+                                          RowDefinitions="36,Auto,Auto,Auto,Auto,Auto">
+                                        <TextBlock Classes="portfolioSection riskLabel" Grid.ColumnSpan="2" Text="Дневные лимиты и цель" />
+                                        <TextBlock Grid.Row="1" Classes="riskLabel" Text="Daily loss limit, ₽" />
+                                        <NumericUpDown x:Name="DailyLossLimitInput" Grid.Row="1" Grid.Column="1" Classes="portfolioField limitInput"
+                                                       Increment="1000" ParsingNumberStyle="Integer,AllowThousands"
+                                                       AutomationProperties.Name="Daily loss limit, рубли" />
+                                        <TextBlock Grid.Row="2" Classes="riskLabel" Text="Fatal loss limit, %" />
+                                        <NumericUpDown x:Name="FatalLossLimitInput" Grid.Row="2" Grid.Column="1" Classes="portfolioField limitInput"
+                                                       Increment="1" ParsingNumberStyle="Integer"
+                                                       AutomationProperties.Name="Fatal loss limit, проценты" />
+                                        <Border Grid.Row="3" Grid.ColumnSpan="2" Height="1" Background="{DynamicResource LineBrush}" />
+                                        <TextBlock Grid.Row="4" Classes="riskLabel" Text="Daily Profit Target, ₽" />
+                                        <NumericUpDown x:Name="DailyProfitTargetInput" Grid.Row="4" Grid.Column="1" Classes="portfolioField limitInput"
+                                                       Increment="1000" ParsingNumberStyle="Integer,AllowThousands"
+                                                       AutomationProperties.Name="Daily Profit Target, рубли" />
+                                        <TextBlock Grid.Row="5" Classes="riskLabel" Text="Daily Profit Protection Level, %" />
+                                        <NumericUpDown x:Name="DailyProfitProtectionLevelInput" Grid.Row="5" Grid.Column="1" Classes="portfolioField limitInput"
+                                                       Increment="1" ParsingNumberStyle="Integer"
+                                                       AutomationProperties.Name="Daily Profit Protection Level, проценты" />
+                                    </Grid>
+                                </Border>
+                                <Border Classes="riskCard">
+                                    <StackPanel Spacing="8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <TextBlock Classes="portfolioSection riskLabel" Text="Active Risk Management" />
+                                            <Button x:Name="StopHelpButton" Grid.Column="1" Classes="portfolioButton" Width="36" Padding="0"
+                                                    HorizontalAlignment="Left" Content="?" FontSize="16" FontWeight="SemiBold"
+                                                    AutomationProperties.Name="Как работают стоп-лосс и трейлинг-стоп"
+                                                    Flyout="{StaticResource StopOrderHelp}">
+                                                <ToolTip.Tip>
+                                                    <StackPanel Width="380" Spacing="8">
+                                                        <TextBlock FontWeight="SemiBold" Text="Стопы проверяют каждую позицию отдельно" />
+                                                        <TextBlock TextWrapping="Wrap" Text="Стоп-лосс закрывает позицию при убытке от заданного лимита включительно. По умолчанию это 5 000 ₽." />
+                                                        <TextBlock TextWrapping="Wrap" Text="Трейлинг следит за ценой. По умолчанию при входе в лонг по 100 защита включится на 101. Если цена вырастет до 106, при защите 50% закрытие сработает на 103 или ниже." />
+                                                        <TextBlock TextWrapping="Wrap" Text="Перед рыночной заявкой приложение повторно проверяет условие и объём. Подтверждение не запрашивается. Цена исполнения может отличаться." />
+                                                        <TextBlock FontWeight="SemiBold" Text="Нажмите «?», чтобы открыть подробные правила." />
+                                                    </StackPanel>
+                                                </ToolTip.Tip>
+                                            </Button>
+                                            <local:RiskActivationSwitch x:Name="ActiveRiskToggle" Grid.Column="2" Classes="appSetting"
+                                                          AutomationProperties.Name="Active Risk Management" />
+                                        </Grid>
+                                        <TextBlock Classes="portfolioCaption" TextWrapping="Wrap"
+                                                   Text="Оба стопа действуют на все позиции счёта, включая уже открытые. Закрытие по рынку без подтверждения работает и при скрытом маскоте." />
+                                        <Grid x:Name="ActiveRiskOptions" IsEnabled="False" ColumnDefinitions="*,144"
+                                              ColumnSpacing="12" RowSpacing="8" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                                            <TextBlock Classes="riskLabel" Text="Auto Close losing trade" />
+                                            <ToggleSwitch x:Name="AutoCloseToggle" Grid.Column="1" Classes="appSetting"
+                                                          AutomationProperties.Name="Auto Close losing trade" />
+                                            <TextBlock Grid.Row="1" Classes="portfolioCaption riskLabel" Text="Trade Loss limit for auto stop-loss, ₽" />
+                                            <NumericUpDown x:Name="TradeLossLimitInput" Grid.Row="1" Grid.Column="1" Classes="portfolioField limitInput"
+                                                           IsEnabled="{Binding #AutoCloseToggle.IsChecked}" Increment="1000" ParsingNumberStyle="Integer,AllowThousands"
+                                                           AutomationProperties.Name="Trade Loss limit for auto stop-loss, рубли" />
+                                            <Border Grid.Row="2" Grid.ColumnSpan="2" Height="1" Background="{DynamicResource LineBrush}" />
+                                            <TextBlock Grid.Row="3" Classes="riskLabel" Text="Trailing stop for profit protection" />
+                                            <ToggleSwitch x:Name="TrailingStopToggle" Grid.Row="3" Grid.Column="1" Classes="appSetting"
+                                                          AutomationProperties.Name="Trailing stop for profit protection" />
+                                            <TextBlock Grid.Row="4" Classes="portfolioCaption riskLabel" Text="Trailing stop trigger level, %" />
+                                            <NumericUpDown x:Name="TrailingStopTriggerLevelInput" Grid.Row="4" Grid.Column="1" Classes="portfolioField limitInput"
+                                                           IsEnabled="{Binding #TrailingStopToggle.IsChecked}" Increment="1" ParsingNumberStyle="Integer"
+                                                           ToolTip.Tip="Движение цены от входа в пользу позиции, при котором включается защита."
+                                                           AutomationProperties.Name="Trailing stop trigger level, проценты" />
+                                            <TextBlock Grid.Row="5" Classes="portfolioCaption riskLabel" Text="Profit Protection Level, %" />
+                                            <NumericUpDown x:Name="ProfitProtectionLevelInput" Grid.Row="5" Grid.Column="1" Classes="portfolioField limitInput"
+                                                           IsEnabled="{Binding #TrailingStopToggle.IsChecked}" Increment="1" ParsingNumberStyle="Integer"
+                                                           ToolTip.Tip="Доля лучшего движения цены от входа, которую защищает трейлинг."
+                                                           AutomationProperties.Name="Profit Protection Level, проценты" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+            </TabItem>
+            <TabItem Header="Trend identifier" Classes="accountTab" ToolTip.Tip="Определитель тренда">
+                <local:InstrumentChartView x:Name="TrendChart" />
             </TabItem>
         </TabControl>
         <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
@@ -289,6 +437,14 @@
                                 <ToggleSwitch x:Name="PreventSleepToggle" Grid.Column="1" Classes="appSetting"
                                               OnContent="{x:Null}" OffContent="{x:Null}"
                                               AutomationProperties.Name="Предотвращать сон, пока приложение открыто" />
+                            </Grid>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <TextBlock Text="Не выключать экран, пока приложение открыто" TextWrapping="Wrap"
+                                           VerticalAlignment="Center" />
+                                <ToggleSwitch x:Name="KeepDisplayOnToggle" Grid.Column="1" Classes="appSetting"
+                                              OnContent="{x:Null}" OffContent="{x:Null}"
+                                              ToolTip.Tip="В Windows эта настройка также предотвращает автоматический сон."
+                                              AutomationProperties.Name="Не выключать экран, пока приложение открыто" />
                             </Grid>
                             <TextBlock x:Name="SleepPreventionStatus" Classes="portfolioCaption" IsVisible="False"
                                        Foreground="{DynamicResource NegativeBrush}" TextWrapping="Wrap"

@@ -1,0 +1,22 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:Fukumieki" x:Class="Fukumieki.TrendHelpDialog"
+        Classes="portfolio" Title="Как определяется тренд"
+        Width="512" Height="360" MinWidth="320" MinHeight="200"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" KeyDown="OnHelpKeyDown">
+    <Border Margin="12" Padding="16" CornerRadius="16" Background="{DynamicResource SurfaceBrush}"
+            BorderThickness="1" BorderBrush="{DynamicResource LineBrush}">
+        <Grid RowDefinitions="Auto,*" RowSpacing="12">
+            <TextBlock x:Name="Heading" Classes="portfolioSection" />
+            <local:DetailScrollViewer x:Name="Description" Grid.Row="1" Focusable="True"
+                                      AutomationProperties.Name="Описание метода">
+                <StackPanel Spacing="12" Margin="0,0,12,4">
+                    <TextBlock x:Name="Principle" TextWrapping="Wrap" />
+                    <TextBlock x:Name="Conditions" TextWrapping="Wrap" />
+                    <TextBlock Classes="portfolioCaption" TextWrapping="Wrap"
+                               Text="Расчёт обновляется по закрытым свечам. Зелёный фон показывает рост, красный — падение. Боковик и переход остаются без заливки." />
+                </StackPanel>
+            </local:DetailScrollViewer>
+        </Grid>
+    </Border>
+</Window>

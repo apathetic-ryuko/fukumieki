@@ -10,7 +10,7 @@ using Tinkoff.InvestApi.V1;
 
 namespace Fukumieki;
 
-internal sealed partial class TBankPortfolio : IInstrumentChartData, IChartFavoritesData
+internal sealed partial class TBankPortfolio : IInstrumentChartData, IChartFavoritesData, ITrendCandleSource
 {
     public async Task<ChartFavoriteGroup[]> GetChartFavoriteGroupsAsync(CancellationToken cancellation)
     {
@@ -94,6 +94,34 @@ internal sealed partial class TBankPortfolio : IInstrumentChartData, IChartFavor
         return ReadChartCandles(candles);
     }
 
+    public async Task<ChartCandle[]> GetRangeAsync(string id, ChartTimeframe frame, long from, long to,
+        CancellationToken token)
+    {
+        var end = DateTimeOffset.FromUnixTimeSeconds(to);
+        var request = ChartCandleRequests(id, frame, end).First();
+        request.From = new Timestamp { Seconds = Math.Min(from, to - TrendHistory.Interval(frame) - 1) };
+        request.To = new Timestamp { Seconds = to };
+        request.Limit = frame switch { ChartTimeframe.FourHours => 700, ChartTimeframe.Week => 300, _ => 2400 };
+        try
+        {
+            var response = await _client.MarketData.GetCandlesAsync(request, deadline: Deadline(),
+                cancellationToken: token).ResponseAsync.ConfigureAwait(false);
+            if (response.Candles.Count >= request.Limit)
+            {
+                var middle = from + (to - from) / 2;
+                if (middle == from) throw new InvalidOperationException("Incomplete candle range.");
+                return [.. await GetRangeAsync(id, frame, from, middle, token).ConfigureAwait(false),
+                        .. await GetRangeAsync(id, frame, middle, to, token).ConfigureAwait(false)];
+            }
+            return ReadChartCandles(response.Candles).Where(c => c.Time >= from && c.Time < to).ToArray();
+        }
+        catch (RpcException error)
+        {
+            token.ThrowIfCancellationRequested();
+            throw BrokerError(error);
+        }
+    }
+
     internal static IEnumerable<GetCandlesRequest> ChartCandleRequests(string id, ChartTimeframe timeframe,
         DateTimeOffset now)
     {
@@ -101,6 +129,7 @@ internal sealed partial class TBankPortfolio : IInstrumentChartData, IChartFavor
         {
             ChartTimeframe.Minute => (CandleInterval._1Min, 4, 1),
             ChartTimeframe.FiveMinutes => (CandleInterval._5Min, 7, 7),
+            ChartTimeframe.FifteenMinutes => (CandleInterval._15Min, 21, 21),
             ChartTimeframe.Hour => (CandleInterval.Hour, 30, 30),
             ChartTimeframe.FourHours => (CandleInterval._4Hour, 60, 60),
             ChartTimeframe.Day => (CandleInterval.Day, 365, 365),
@@ -122,7 +151,7 @@ internal sealed partial class TBankPortfolio : IInstrumentChartData, IChartFavor
     internal static ChartCandle[] ReadChartCandles(IEnumerable<HistoricCandle> candles) =>
         candles.Where(row => row is { Time: not null, Open: not null, High: not null, Low: not null, Close: not null })
             .Select(row => new ChartCandle(row.Time.Seconds, Number(row.Open)!.Value, Number(row.High)!.Value,
-                Number(row.Low)!.Value, Number(row.Close)!.Value))
+                Number(row.Low)!.Value, Number(row.Close)!.Value, row.IsComplete, row.Volume))
             .GroupBy(row => row.Time)
             .Select(group => group.Last())
             .OrderBy(row => row.Time)
@@ -170,7 +199,7 @@ internal sealed partial class TBankPortfolio : IInstrumentChartData, IChartFavor
             }
             if (message.Candle is { Time: not null, Open: not null, High: not null, Low: not null, Close: not null } row)
                 yield return new ChartCandle(row.Time.Seconds, Number(row.Open)!.Value, Number(row.High)!.Value,
-                    Number(row.Low)!.Value, Number(row.Close)!.Value);
+                    Number(row.Low)!.Value, Number(row.Close)!.Value, false, row.Volume);
         }
     }
 
@@ -180,6 +209,7 @@ internal sealed partial class TBankPortfolio : IInstrumentChartData, IChartFavor
         {
             ChartTimeframe.Minute => SubscriptionInterval.OneMinute,
             ChartTimeframe.FiveMinutes => SubscriptionInterval.FiveMinutes,
+            ChartTimeframe.FifteenMinutes => SubscriptionInterval.FifteenMinutes,
             ChartTimeframe.Hour => SubscriptionInterval.OneHour,
             ChartTimeframe.FourHours => SubscriptionInterval._4Hour,
             ChartTimeframe.Day => SubscriptionInterval.OneDay,

@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Fukumieki.TrendToolbar">
+    <UserControl.Styles>
+        <Style Selector="Border#Badge">
+            <Setter Property="Background" Value="{DynamicResource SubtleBrush}" />
+        </Style>
+        <Style Selector="Border#Badge.rising">
+            <Setter Property="Background" Value="{DynamicResource SuccessSurfaceBrush}" />
+        </Style>
+        <Style Selector="Border#Badge.falling">
+            <Setter Property="Background" Value="{DynamicResource ErrorSurfaceBrush}" />
+        </Style>
+        <Style Selector="Border#Badge.rising TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource PositiveBrush}" />
+        </Style>
+        <Style Selector="Border#Badge.falling TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource NegativeBrush}" />
+        </Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,Auto" RowSpacing="4">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
+            <TextBlock Classes="portfolioCaption" Text="Метод" VerticalAlignment="Center" />
+            <ComboBox x:Name="Methods" Grid.Column="1" Classes="portfolioField" Width="172"
+                      AutomationProperties.Name="Метод определения тренда" />
+            <Button x:Name="Help" Grid.Column="2" Width="36" Padding="0" Classes="portfolioButton"
+                    Content="?" FontSize="16" FontWeight="SemiBold"
+                    AutomationProperties.Name="Как работает метод" Click="Explain" />
+            <Button Grid.Column="3" Classes="portfolioButton" Content="Параметры" Click="Configure" />
+            <TextBlock Grid.Column="4" Classes="portfolioCaption" Text="Текущий тренд"
+                       TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" VerticalAlignment="Center" />
+            <Border Grid.Column="5" x:Name="Badge" CornerRadius="10" Padding="12,4" MinWidth="100">
+                <TextBlock x:Name="Current" Text="—" FontWeight="SemiBold" VerticalAlignment="Center"
+                           HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            </Border>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <CheckBox x:Name="Keep" Classes="portfolioCheckBox" Content="Хранить историю локально"
+                      ToolTip.Tip="Сохранять закрытые свечи для повторного расчёта. Очистка доступна в параметрах." />
+            <TextBlock x:Name="Details" Grid.Column="1" Classes="portfolioCaption" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" HorizontalAlignment="Right" />
+        </Grid>
+    </Grid>
+</UserControl>

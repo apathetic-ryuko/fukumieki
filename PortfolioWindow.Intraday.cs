@@ -18,6 +18,7 @@ public sealed partial class PortfolioWindow
     private MascotWindow? _floatingPanel;
     private CancellationTokenSource? _polling;
     private bool _pollingTracksProfit;
+    private AutoCloseSession? _polledAutoClose;
     private bool _mascotReady;
     private bool _mascotGreetingReady;
     private bool _mascotGreeted;
@@ -27,6 +28,8 @@ public sealed partial class PortfolioWindow
     private IntradayEstimate? _intradayEstimate;
     private DateOnly _intradayEstimateDay;
     private bool _loadingDaily = true;
+
+    private bool IsIntradayChartActive => AccountViews.SelectedIndex == 2 && IntradayViews.SelectedIndex == 0;
 
     private void UpdateIntraday()
     {
@@ -46,7 +49,7 @@ public sealed partial class PortfolioWindow
         var panel = _intraday ??= CreateIntradayPanel();
         StartIntraday();
 
-        var pinned = PinPanel.IsChecked == true && AccountViews.SelectedIndex == 2;
+        var pinned = PinPanel.IsChecked == true && IsIntradayChartActive;
         if (pinned)
         {
             CloseFloatingPanel();
@@ -61,7 +64,7 @@ public sealed partial class PortfolioWindow
             ShowFloatingPanel(panel, dockedOrigin);
         }
         TryShowPositionCloseResult();
-        TryShowDailyLossAlert();
+        TryShowDailyRiskAlert();
     }
 
     private IntradayPanel CreateIntradayPanel()
@@ -101,17 +104,17 @@ public sealed partial class PortfolioWindow
     private void ArrangeIntraday()
     {
         var pinned = !_closed && MascotToggle.IsChecked == true && _intraday is not null &&
-            PinPanel.IsChecked == true && AccountViews.SelectedIndex == 2;
+            PinPanel.IsChecked == true && IsIntradayChartActive;
         var portfolio = AccountViews.SelectedIndex == 0;
         IntradayDock.IsVisible = pinned;
         if (pinned)
         {
             const double preferredChartHeight = 280;
             var availableWidth = IntradayContent.Bounds.Width > 0
-                ? Math.Max(1, IntradayContent.Bounds.Width - IntradayControls.Bounds.Width - IntradayContent.ColumnSpacing)
+                ? Math.Max(1, IntradayContent.Bounds.Width - MascotOptions.Bounds.Width - IntradayContent.ColumnSpacing)
                 : MascotSpeechBubble.WideWidth;
             var rowBudget = IntradayScroll.Viewport.Height - IntradayContent.RowSpacing;
-            var availableHeight = Math.Max(1, Math.Max(IntradayControls.Bounds.Height, rowBudget - preferredChartHeight));
+            var availableHeight = Math.Max(1, Math.Max(MascotOptions.Bounds.Height, rowBudget - preferredChartHeight));
             var scale = Math.Min(IntradayScale.Value / 100, Math.Min(
                 availableWidth / IntradayPanel.DockedPairWidth, availableHeight / IntradayPanel.DockedBoardHeight));
             var pairWidth = IntradayPanel.DockedPairWidth * scale;
@@ -210,6 +213,7 @@ public sealed partial class PortfolioWindow
         _polling?.Cancel();
         _polling?.Dispose();
         _polling = null;
+        _polledAutoClose = null;
         if (!resetDisplay) return;
         _dailyProfit = null;
         _intradayEstimate = null;
@@ -221,12 +225,14 @@ public sealed partial class PortfolioWindow
     {
         var panel = _intraday;
         var trackProfit = panel is not null && MascotToggle.IsChecked == true;
-        if (_closed || (!trackProfit && AccountViews.SelectedIndex != 2))
+        var autoClose = _autoClose;
+        var fastPolling = trackProfit || autoClose is not null;
+        if (_closed || (!fastPolling && !IsIntradayChartActive))
         {
             StopIntraday(resetDisplay: false);
             return;
         }
-        if (_polling is not null && _pollingTracksProfit == trackProfit) return;
+        if (_polling is not null && _pollingTracksProfit == trackProfit && _polledAutoClose == autoClose) return;
         StopIntraday(resetDisplay: false);
         if (_brokerRequest is not null)
         {
@@ -241,6 +247,7 @@ public sealed partial class PortfolioWindow
 
         _polling = new CancellationTokenSource();
         _pollingTracksProfit = trackProfit;
+        _polledAutoClose = autoClose;
         var token = _polling.Token;
         var retryAfter = DateTimeOffset.MinValue;
 
@@ -250,7 +257,7 @@ public sealed partial class PortfolioWindow
             var daily = _dailyProfitDay == TradeCalendar.MoscowDate(DateTimeOffset.UtcNow) ? _dailyProfit : null;
             panel!.Display(daily, _intradayEstimate, _loadingDaily ? "Загрузка…" :
                 daily is null || _intradayEstimate?.Unrealized is null ? "Нет данных" : null);
-            CheckDailyLossLimit();
+            CheckDailyRisk();
             TryShowPositionCloseResult();
         }
 
@@ -267,17 +274,21 @@ public sealed partial class PortfolioWindow
 
         _ = PollAsync(async day =>
         {
-            var portfolio = initialDay == day ? initial : null;
-            portfolio ??= trackProfit
-                ? await broker.GetIntradayPortfolioAsync(account.Id, token)
-                : await broker.GetPortfolioAsync(account.Id, token);
+            var portfolio = autoClose is null && initialDay == day ? initial : null;
+            portfolio ??= autoClose?.Trailing is not null
+                ? await broker.GetTrailingPortfolioAsync(account.Id, token)
+                : fastPolling ? await broker.GetIntradayPortfolioAsync(account.Id, token)
+                              : await broker.GetPortfolioAsync(account.Id, token);
             initial = null;
-            var result = trackProfit ? await IntradayEstimate.FromPortfolioAsync(portfolio, day, token) : null;
+            token.ThrowIfCancellationRequested();
+            if (autoClose is not null && autoClose == _autoClose && ReferenceEquals(account, AccountPicker.SelectedItem))
+                _ = CheckAutoCloseAsync(autoClose, account, portfolio, day);
+            var result = trackProfit ? await IntradayEstimate.FromPortfolioAsync(portfolio, day, token, broker) : null;
             token.ThrowIfCancellationRequested();
             _intradayEstimate = result;
             _intradayEstimateDay = day;
             ApplyPortfolio(account, portfolio, day);
-        }, () => _intradayEstimate = null, TimeSpan.FromSeconds(trackProfit ? 1 : 5));
+        }, () => _intradayEstimate = null, TimeSpan.FromSeconds(fastPolling ? 1 : 5));
 
         async Task PollAsync(Func<DateOnly, Task> update, Action clear, TimeSpan interval)
         {
